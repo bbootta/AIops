@@ -109,6 +109,8 @@ NEW_SCREEN_FULL_TABLES = (
     "lim_limit_definition",
     # AI 사고 스트레스 (분기별 열지도와 결합 경로가 시나리오 x 심도 x 분기 전량을 쓴다)
     "st_ai_path",
+    # 금융배출량 예외 (예외 종류별 건수를 센다. 행 수가 포트폴리오에 따라 달라진다)
+    "clm_fe_exception",
 )
 
 _ENGINE_JS = (Path(__file__).with_name("engine.js")).read_text(encoding="utf-8")
@@ -5068,6 +5070,97 @@ function climateCapital(root){
   root.appendChild(c3);
 }
 
+/* ---- 기후리스크 · 금융배출량과 기후 공시 (PCAF Part A 5.2 기업대출, 한국 지속가능성 공시기준 제2호 문단 B62).
+   값·상태·범주 이름은 clm_fe_* 10장과 disc_climate_* 4장의 원장 값이고 화면은 고르고 세기만 한다.
+   금융배출량을 다시 계산하지 않으며, 차주 단위 원장(미리보기)은 집계하지 않는다. 차주 재무와 배출 자료는
+   합성이고 설정값은 기관 승인 전이다. 상세설계의 clr_* 표준 원장 형식(행 버전·해시·실행 참조)은 아니다. ---- */
+function feVal(v,u){
+  if(v==null)return '-';
+  if(u==='ratio')return pctv(v,1);
+  if(u==='KRW')return fmtMoney(v);
+  return (Number.isInteger(v)||Math.abs(v)>=1000)?fmtNum(Math.round(v)):v.toFixed(2)}
+function feSummary(){const f=aiFull('clm_fe_summary');if(!f)return null;const i=frameIdx(f),m={};
+  f.rows.forEach(r=>{m[r[i.metric_id]]={name:r[i.metric_name],v:r[i.value],u:r[i.unit],note:r[i.note]}});
+  return {f,m}}
+/* 단위가 서로 다른 지표 타일. 막대를 그리지 않는다: 점수·비율·배수를 한 척도에 두면 없는 비교가 생긴다. */
+function feTiles(S,ids){const g=rawEl('div','stats kstats');
+  ids.forEach(id=>{const x=S.m[id];if(!x)return;const t=rawEl('div','stat');
+    const lab=rawEl('div','sl',String(x.name));lab.title=String(x.note||'');t.appendChild(lab);
+    t.appendChild(rawEl('div','sv',feVal(x.v,x.u)));
+    if(x.u!=='ratio'&&x.u!=='KRW')t.appendChild(rawEl('div','ss',String(x.u)));
+    g.appendChild(t)});
+  return g}
+const FE_OPT_TONE=c=>c==='Option 1'?'good':c==='Option 2'?'accent':'warn';
+/* 금융배출량: Scope별 타일, 산출 범위, 품질·집중도 지표, 세부 업종 막대, 부문 구성 띠, 자료 유형 띠, 민감도, 예외 */
+function financedCharts(root){
+  const S=feSummary();
+  if(S){const tile=(id,tone)=>({label:String(S.m[id].name),value:S.m[id].v,tone});
+    const has=ids=>ids.filter(k=>S.m[k[0]]);
+    const a=aiCard('금융배출량 (Scope별, tCO2e)',statTiles(has([['FE_S1'],['FE_S2'],['FE_S3']]).map(k=>tile(k[0])),
+      {money:false,fmt:v=>fmtNum(Math.round(v))}),S.f);
+    const b=aiCard('산출 범위 (대출잔액)',statTiles(has([['EXP_COVERED','good'],['EXP_EXCLUDED','bad'],['EXP_UNMEASURED','warn']])
+      .map(k=>tile(k[0],k[1])),{share:true}),S.f);
+    agtPair(root,[a,b]);
+    root.appendChild(aiCard('데이터 품질, 산출 포함 비율, 집중도',feTiles(S,['DQ_S12','DQ_S3','COV_IN_SCOPE','COV_TOTAL',
+      'INTENSITY_S12','TOP10_SHARE_S12','TOP10_SHARE_BALANCE','CHALLENGER_RATIO']),S.f))}
+  const bd=aiFull('clm_fe_breakdown');
+  if(bd){const i=frameIdx(bd);const dim=d=>bd.rows.filter(r=>eqv(r[i.dimension],d));
+    const ind=dim('세부 업종').filter(r=>r[i.financed_s12]!=null).sort((x,y)=>y[i.financed_s12]-x[i.financed_s12]);
+    const sec=dim('포트폴리오 부문');
+    const part=col=>sec.map(r=>({label:String(r[i.category_name]),value:r[i[col]]||0}));
+    const opt=d=>dim(d).map(r=>({label:String(r[i.category_name]),value:r[i.balance]||0,tone:FE_OPT_TONE(r[i.category])}));
+    /* 오른쪽 칸에 구성 띠 둘을 쌓는다. 왼쪽 막대 목록이 길어 한 장만 두면 칸이 빈다. */
+    const right=rawEl('div');right.style.cssText='display:grid;gap:10px;align-content:start';
+    right.appendChild(aiCard('부문별 구성: 대출잔액 대 금융배출량',shareStrips([{label:T('대출잔액'),items:part('balance_share')},
+      {label:'Scope 1+2',items:part('s12_share')}],{fmt:v=>pctv(v,1)}),bd));
+    right.appendChild(aiCard('자료 유형별 대출잔액 구성',shareStrips([{label:'Scope 1+2',items:opt('자료 유형 (Scope 1+2)')},
+      {label:'Scope 3',items:opt('자료 유형 (Scope 3)')}],{fmt:fmtMoney}),bd));
+    agtPair(root,[hbars(ind.map(r=>({label:String(r[i.category_name]),value:r[i.financed_s12]})),
+      {title:'세부 업종별 금융배출량 Scope 1+2 (tCO2e)',money:false,src:srcMeta(bd)}),right])}
+  const sn=aiFull('clm_fe_sensitivity'),ex=aiFull('clm_fe_exception'),low=[];
+  if(sn){const i=frameIdx(sn);const rows=sn.rows.filter(r=>r[i.scenario_id]!=='BASE');
+    low.push(aiCard('민감도: 기준 대비 변화율',heatGrid(rows.map(r=>String(r[i.scenario_name])),
+      ['Scope 1+2','Scope 3',T('추정분')],rows.map(r=>[r[i.chg_s12]||0,r[i.chg_s3]||0,r[i.chg_estimated]||0]),
+      {fmt:v=>{const t=(v*100).toFixed(1);return (+t>0?'+':'')+(+t===0?'0.0':t)+'%'},tone:v=>v>0?'warn':'accent'}),sn))}
+  if(ex&&ex.total){const x=aiCross(ex,'exception_name','handling');
+    low.push(hbars(x.rows.map(n=>({label:n,value:x.rowTot.get(n)})),{title:'예외 종류별 건수',money:false,src:srcMeta(ex)}))}
+  agtPair(root,low);
+}
+const DISC_DET_TONE=v=>(eqv(v,'공시 대상')||eqv(v,'공시 대상 (확대 여부 검토 중)')||eqv(v,'판정 보류 (상장 여부 미설정)'))?'warn':'';
+const DISC_FACT_TONE=v=>eqv(v,'시범 산출')?'':eqv(v,'미산출')?'bad':'warn';
+const DISC_CAL_RANK=v=>eqv(v,'완료')?0:eqv(v,'확정')?1:eqv(v,'예정')?2:3;
+/* 기후 공시: 단계별 적용 판정 타일, 구분 × 연도 일정, 공시 요구 항목 상태, 일정 상태, 관할권 근거 상태 */
+function disclosureCharts(root){
+  const ap=aiFull('disc_climate_applicability');
+  if(ap&&ap.total){const i=frameIdx(ap);const g=rawEl('div','stats kstats');
+    ap.rows.forEach(r=>{const t=rawEl('div','stat');
+      t.appendChild(rawEl('div','sl',T('적용 단계')+' '+r[i.phase]+' · '+T('연결자산총액 기준')+' '+fmtMoney(r[i.asset_threshold])));
+      t.appendChild(rawEl('div','sv',String(r[i.first_disclosure_year])));
+      t.appendChild(rawEl('span','pill '+DISC_DET_TONE(r[i.determination]),String(r[i.determination])));
+      t.appendChild(rawEl('div','ss',T('Scope 3 최초 공시')+' '+r[i.scope3_disclosure_year]+' · '+r[i.legal_status]));
+      g.appendChild(t)});
+    const r0=ap.rows[0];
+    const c=cardOf('적용 단계와 이 기관의 판정 (큰 숫자는 최초 공시 연도)',g);
+    c.appendChild(rawEl('div','meta',T('규모 판정 기준')+' '+r0[i.size_basis]+' '+fmtMoney(r0[i.size_amount])
+      +' · '+T('상장 여부')+' '+r0[i.listing_status]));
+    c.appendChild(srcMeta(ap));root.appendChild(c)}
+  const cal=aiFull('disc_climate_calendar'),ft=aiFull('disc_climate_fact'),cards=[];
+  if(cal){const x=aiCross(cal,'topic','event_year',{rankCol:v=>+v});
+    cards.push(aiCard('구분 × 연도 일정 수',heatGrid(x.rows,x.cols,x.matrix,{}),cal))}
+  if(ft){const x=aiCross(ft,'status','standard');
+    cards.push(hbars(x.rows.map(s=>({label:s,value:x.rowTot.get(s),tone:DISC_FACT_TONE(s)})),
+      {title:'공시 요구 항목의 상태별 건수',money:false,src:srcMeta(ft)}))}
+  agtPair(root,cards);
+  const jr=aiFull('disc_climate_jurisdiction'),low=[];
+  if(cal){const x=aiCross(cal,'status','topic',{rankRow:DISC_CAL_RANK});
+    low.push(aiCard('일정의 확인일 현재 상태',statTiles(x.rows.map(s=>({label:s,value:x.rowTot.get(s),
+      tone:eqv(s,'완료')?'good':eqv(s,'법 개정 전제')?'warn':'accent'})),{money:false,share:true}),cal))}
+  if(jr){const x=aiCross(jr,'evidence_status','jurisdiction');
+    low.push(aiCard('관할권 비교의 근거 상태',statTiles(x.rows.map(s=>({label:s,value:x.rowTot.get(s),
+      tone:eqv(s,'원문확인')?'good':'warn'})),{money:false,share:true}),jr))}
+  agtPair(root,low);
+}
+
 /* ---- AI리스크 · 개요 (해설서 UI-01 현황판에 해당) ----
    이 하네스는 언어모형을 호출하지 않는 결정론 산출 라이브러리다. AI 리스크 통제로
    실재하는 것은 에이전트 레지스트리·활동·추적 사슬·마스킹 규칙·범위형 비상정지·
@@ -7075,6 +7168,12 @@ const SUMMARIES={
   '기후 자본 경로':()=>{const C=D.climate;if(!C)return null;const K=C.capital;
     return {t:`3시나리오 × ${K.horizon.length}시점 · 최저 ${pctv(K.worst.cet1_ratio,2)} (${clrName(K.worst.scenario)} ${K.worst.year}) · 기준 ${pctv(K.base_cet1,2)} · 요구 ${pctv(K.required_cet1,2)}`,
       tone:K.worst.cet1_ratio<K.required_cet1?'bad':'good'}},
+  '금융배출량':()=>{const S=feSummary();if(!S||!S.m.FE_S12)return null;const m=S.m,n=k=>fmtNum(Math.round(m[k].v));
+    return {t:`Scope 1+2 ${n('FE_S12')} tCO2e, Scope 3 ${n('FE_S3')} tCO2e, 산출 포함 비율 ${pctv(m.COV_TOTAL.v,1)}, 품질 점수 ${m.DQ_S12.v.toFixed(2)} (합성 자료, 예시 설정값, 기관 승인 전)`,tone:'warn'}},
+  '기후 공시':()=>{const ap=aiFull('disc_climate_applicability');if(!ap||!ap.total)return null;
+    const i=frameIdx(ap),r=ap.rows.find(x=>x[i.is_cohort]===true);
+    if(!r)return {t:String(ap.rows[0][i.determination]),tone:'good'};
+    return {t:`적용 단계 ${r[i.phase]}, 최초 공시 ${r[i.first_disclosure_year]}년, Scope 3 최초 공시 ${r[i.scope3_disclosure_year]}년 (법 개정 전제, 규모는 대용값)`,tone:'warn'}},
   '요건 추적':()=>{const c=D.req_trace.coverage;
     const k=D.req_trace_clr.coverage,a=D.req_trace_air.coverage;
     return {t:`131건 중 반영 ${c['반영']} · 부분 ${c['부분']} · 미반영 ${c['미반영']} (증빙 ${c.n_evidence}건 전부 기계 검증) · 기후 ${k.n}건 중 부분 ${k['부분']} · 미반영 ${k['미반영']} · AI ${a.n}건 중 반영 ${a['반영']} · 부분 ${a['부분']} · 미반영 ${a['미반영']}`,tone:'good'}},
@@ -11574,6 +11673,27 @@ const DETAIL_SCREENS=[
   ['전환위험','CLR · 전환위험 (탄소가격 → 부문 PD 상승 → ECL 상승)',climateTransition],
   ['물리적 위험','CLR · 물리적 위험 (재해강도 → 부문 LGD 상승 → ECL 상승)',climatePhysical],
   ['기후 자본 경로','CLR · 기후 자본 경로 (NGFS 3시나리오 × 2030~2060 보통주자본비율)',climateCapital],
+  /* 금융배출량과 기후 공시. 원장 clm_fe_* 10장, disc_climate_* 4장. 차주 단위 원장은 표로만 보인다. */
+  ['금융배출량','CLR · 금융배출량 (기업대출 · 귀속계수 · 자료 유형과 데이터 품질 · 민감도 · 예외)',screenOf({
+    lead:'기업대출 차주의 온실가스 배출 가운데 은행 몫을 귀속계수로 나눠 받은 시범 산출이다. 차주 재무와 배출 자료는 합성이고 업종 계수는 미국 공표 계수이며, 설정값은 기관 승인 전이다.',
+    charts:financedCharts,
+    tables:[['금융배출량 요약','clm_fe_summary'],
+            ['금융배출량 구성','clm_fe_breakdown'],
+            ['금융배출량 민감도','clm_fe_sensitivity'],
+            ['금융배출량 예외','clm_fe_exception'],
+            ['금융배출량 차주별 결과','clm_fe_borrower_result'],
+            ['금융배출량 차주 재무 입력','clm_fe_borrower_input'],
+            ['금융배출량 차주 배출 자료 입력','clm_fe_emission_input'],
+            ['세부 업종과 업종 계수 부문의 대응','clm_fe_sector_map'],
+            ['금융배출량 업종 계수','clm_fe_sector_factor'],
+            ['금융배출량 설정 수치','clm_fe_param']]})],
+  ['기후 공시','CLR · 기후 공시 (적용 판정 · 제도 일정 · 공시 요구 항목과 근거 · 관할권 비교)',screenOf({
+    lead:'국내 지속가능성 공시의 적용 단계와 이 기관의 판정, 제도 일정, 공시 요구 항목별 값과 원천 원장, 관할권 비교다. 일정은 확인일 현재의 상태이며 법 개정이 전제인 항목은 따로 표시한다.',
+    charts:disclosureCharts,
+    tables:[['기후 공시 적용 판정','disc_climate_applicability'],
+            ['기후 공시 사실값과 근거','disc_climate_fact'],
+            ['기후 공시 제도 일정','disc_climate_calendar'],
+            ['기후 공시 관할권 비교','disc_climate_jurisdiction']]})],
   /* AI리스크. 해설서(2026-09-08) UI-01~12 가운데 원장이 실재하는 화면만 만든다. */
   ['AI 관제 데스크','AIR · AI 관제 데스크 (활동 로그 · 커버리지 경로 · 도메인 능선 · 인계 현 · 5차원 격자 · 관계 그래프)',aiDesk],
   ['AI 리스크 개요','AIR · AI 리스크 개요 (인벤토리·게이트·비상정지·마스킹·요건 커버리지·화면 대응)',aiOverview],
@@ -11677,7 +11797,7 @@ const NAVGROUPS=[
               'ICAAP 인벤토리','경영조치·제출']],
   ]],
   /* 기후리스크. 화면은 엔진 산출 수준(부문 계수·NGFS 경로)까지이고 개요에 지구본 히트맵이 있다. */
-  ['기후리스크',['기후 개요','전환위험','물리적 위험','기후 자본 경로']],
+  ['기후리스크',['기후 개요','전환위험','물리적 위험','기후 자본 경로','금융배출량','기후 공시']],
   /* AI리스크. 해설서(2026-09-08) UI-01~12 를 따르되 원장이 실재하는 화면만 둔다.
      에이전트 운영과 추적 화면은 검증·거버넌스에서 이리로 옮겼다. */
   ['AI리스크',[

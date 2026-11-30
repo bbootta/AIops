@@ -193,6 +193,10 @@ class PipelineResult:
     # Agent 위험도 등급과 등급별 위험 관리 (risk_lib.aig.agent_risk). 원장 aig_tier_* ·
     # aig_agent_* 등 18장의 원천.
     agent_risk: Any = None
+    # 금융배출량 (risk_lib.climate_financed, 원장 clm_fe_* 10장) 과 기후 공시
+    # (risk_lib.climate_disclosure, 원장 disc_climate_* 4장).
+    financed_emissions: Any = None
+    climate_disclosure: Any = None
     # 구조화 원장(집합투자증권·유동화) — 자본비율 분모에 들어간 바로 그 원장이다.
     # 화면이 따로 만들면 분모와 화면이 다른 실행을 설명하게 된다.
     structured: Any = None
@@ -1642,6 +1646,16 @@ def run_pipeline(
         bi=float(books.bi.bi), institution_code=institution_code or "")
     ledgers["tables"].update(agent_risk.tables())
 
+    # 12g. 금융배출량 (Scope 3 카테고리 15) 과 기후 공시. 포트폴리오의 잔액, 부문,
+    # 부채비율을 읽기만 한다. 위험가중자산, 자본, 충당금 산출에는 들어가지 않는다.
+    from risk_lib.climate_disclosure import run_climate_disclosure
+    from risk_lib.climate_financed import run_financed_emissions
+    financed = run_financed_emissions(portfolio, asof=asof.isoformat())
+    disclosure = run_climate_disclosure(
+        financed, asof=asof.isoformat(), institution_code=institution_code)
+    ledgers["tables"].update(financed.tables())
+    ledgers["tables"].update(disclosure.tables())
+
     # 13. 내부자본(ICAAP)
     icaap = _stage_icaap(sa_res, irb_res, mkt, op, alm, conc, capital,
                          structured, ccr_rwa=rwa_ccr)
@@ -1718,6 +1732,7 @@ def run_pipeline(
         ledger_tables=ledgers["tables"],
         ai_incident_result=ai_incident,
         agent_risk_result=agent_risk,
+        financed_emissions_result=financed,
     )
     # v0.14.0 — cross-domain 정합성 (PD↔RWA, RWA↔BIS, ECL↔RWA,
     # 한도↔집중, RAPM↔EC, 스트레스↔BIS).  재현성 digest는 호출자가
@@ -1895,6 +1910,7 @@ def run_pipeline(
         macro_ecl_path=macro_path,
         stress_path=stress_path, stress_path_trough=stress_path_trough,
         ai_incident=ai_incident, agent_risk=agent_risk,
+        financed_emissions=financed, climate_disclosure=disclosure,
         backtest=backtest, validation=validation,
         alm=alm, alm_tables=alm["tables"],
         ledger_tables=ledgers["tables"], ledger_warnings=ledgers["warnings"],

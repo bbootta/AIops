@@ -2385,6 +2385,341 @@ def _check_agent_risk(ledger_tables: dict | None, agent_result: Any,
         blocks_approval=bool(issues)))
 
 
+FE_TOL = 1e-9                # 금융배출량 대사의 상대 허용차
+# 공표 업종 계수는 소수 셋째 자리로 반올림돼 있어 다시 낸 값과 0.0005 까지 벌어진다.
+FE_FACTOR_RECON_TOL = 6e-4
+
+
+def _check_financed_emissions(ledger_tables: dict | None, fe_result: Any,
+                              portfolio: pd.DataFrame | None, meta: dict | None,
+                              report: ValidationReport) -> None:
+    """금융배출량 (risk_lib.climate_financed) 과 기후 공시 (risk_lib.climate_disclosure) 자체검증.
+
+    같은 코드와 같은 가정으로 원장 사이의 정합성을 다시 본다. 미국 산업연관 모형의
+    업종 계수가 국내 차주에 맞는지, 합성 차주 자료가 실제 기관을 닮았는지, 귀속계수
+    상한과 업종 대응이 타당한지는 여기서 볼 수 없다. 그것은 독립검증과 기관 승인의 몫이다.
+    """
+    t = ledger_tables or {}
+    from risk_lib import climate_disclosure as cd
+    from risk_lib import climate_financed as cf
+    from risk_lib.alm.params import EVIDENCE_STATUS
+    from risk_lib.references import CLIMATE_DISCLOSURE_PHASES, CLIMATE_SCOPE3_RELIEF_YEARS
+    need = tuple(spec.name for spec in cf.SPECS + cd.SPECS)
+    if fe_result is None and not any(k in t for k in need):
+        _not_run(report, "financed_emissions", "financed_emissions_result is None")
+        return
+    may_be_empty = ("clm_fe_emission_input", "clm_fe_exception")
+    missing = [k for k in need if k not in t or t[k] is None
+               or (k not in may_be_empty and not len(t[k]))]
+    if missing:
+        report.add(ConsistencyCheck(
+            "financed_ledgers_present", "FAIL",
+            "금융배출량과 기후 공시 원장 결손: " + ", ".join(missing), blocks_approval=True))
+        return
+
+    def close(a, b) -> bool:
+        if pd.isna(a) and pd.isna(b):
+            return True
+        if pd.isna(a) or pd.isna(b):
+            return False
+        return abs(float(a) - float(b)) <= FE_TOL * max(1.0, abs(float(b)))
+
+    prm, fac, smap = t["clm_fe_param"], t["clm_fe_sector_factor"], t["clm_fe_sector_map"]
+    bi, ei = t["clm_fe_borrower_input"], t["clm_fe_emission_input"]
+    res, exc = t["clm_fe_borrower_result"], t["clm_fe_exception"]
+    val = prm.set_index("param_id")["value"]
+    summ = t["clm_fe_summary"].set_index("metric_id")["value"]
+
+    # 1. 업종 계수 대사: 다시 낸 구매자가격 계수가 공표 계수와 같고 Scope 분해가 맞는가
+    pub = fac[fac["ef_purchaser_published"].notna()]
+    recon = float((pub["n_total"] * pub["rho"] * pub["phi"]
+                   - pub["ef_purchaser_published"]).abs().max()) if len(pub) else float("nan")
+    elec = fac.loc[fac["is_electricity"].astype(bool), "d_direct"]
+    parts = len(elec) == 1 and max(
+        float((fac["d_direct"] * fac["rho"] - fac["ef_s1"]).abs().max()),
+        float((fac["a_elec"] * float(elec.iloc[0]) * fac["rho"] - fac["ef_s2"]).abs().max()),
+        float((fac["ef_s1"] + fac["ef_s2"] + fac["ef_s3"]
+               - fac["n_total"] * fac["rho"]).abs().max())) <= FE_TOL
+    neg = int((fac["ef_s3"] < 0).sum())
+    ok = bool(len(pub)) and recon < FE_FACTOR_RECON_TOL and parts and neg == 0
+    report.add(ConsistencyCheck(
+        "financed_factor_reconciles", "PASS" if ok else "FAIL",
+        f"업종 계수 {len(fac)}개 부문: 총 배출계수 x 가격 연도 보정 비율 x 생산자가격 비율이 "
+        f"공표 계수 {len(pub)}개와 최대 {recon:.6f} 차이 (허용 {FE_FACTOR_RECON_TOL}), Scope "
+        "1, 2, 3 계수의 합이 생산자가격 계수와 같고 Scope 3 상류 계수 음수 0건"
+        if ok else f"업종 계수 대사 불일치: 공표 계수와의 최대 차이 {recon:.6f}, Scope 분해 "
+                   f"{'일치' if parts else '불일치'}, Scope 3 상류 음수 {neg}건",
+        metric=recon))
+
+    # 2. 가격 기준, 가격 연도, 통화: 계수와 차주 금액을 잇는 환산 수치가 다 있는가
+    issues: list[str] = []
+    fy, cy = val.get("YEAR-FIN"), val.get("YEAR-FACTOR")
+    if pd.isna(fy) or pd.isna(cy):
+        issues.append("기준연도 설정 결손")
+    else:
+        if set(fac["price_year"].astype(int)) != {int(cy)}:
+            issues.append("계수 원장의 가격 연도가 설정의 계수 기준연도와 다르다")
+        if set(bi["fin_year"].astype(int)) != {int(fy)}:
+            issues.append("차주 재무자료의 기준연도가 설정과 다르다")
+        for y in sorted({int(fy), int(cy)}):
+            for pid in (f"FX-{y}", f"PPI-KR-{y}"):
+                if pid not in val.index or pd.isna(val[pid]) or float(val[pid]) <= 0:
+                    issues.append(f"{pid} 결손")
+    if set(fac["price_basis"]) != {"생산자가격"}:
+        issues.append("가격 기준이 생산자가격과 다른 계수가 섞여 있다")
+    report.add(ConsistencyCheck(
+        "financed_price_basis_consistent", "PASS" if not issues else "FAIL",
+        f"업종 계수는 생산자가격, {int(cy)}년 달러 기준이고 차주 금액은 {int(fy)}년 원화다. "
+        "두 연도의 환율과 국내 생산자물가지수가 설정 수치 원장에 있어 같은 기준으로 환산한다"
+        if not issues else "가격 기준 불일치: " + "; ".join(issues)))
+
+    # 3. 재계산: 입력 원장만으로 다시 낸 결과가 결과 원장과 같은가
+    issues = []
+    try:
+        p = cf.params_from_ledger(prm)
+        res2, exc2 = cf.calculate(bi, ei, fac, smap, p)
+    except (KeyError, ValueError, TypeError) as e:
+        res2, exc2 = None, None
+        issues.append(f"재계산 불가 ({type(e).__name__}: {e})")
+    if res2 is not None:
+        a, b = res.set_index("obligor_id"), res2.set_index("obligor_id")
+        if set(a.index) != set(b.index):
+            issues.append("차주 구성이 다르다")
+        else:
+            b = b.loc[a.index]
+            cols = ["af_applied", "financed_s1", "financed_s2", "financed_s3", "dq_s12",
+                    "dq_s3"]
+            off = (a["included"].astype(bool) != b["included"].astype(bool))
+            for c in cols:
+                x, y = a[c].astype(float), b[c].astype(float)
+                off |= ~((x.isna() & y.isna())
+                         | ((x - y).abs() <= FE_TOL * y.abs().clip(lower=1.0)))
+            if off.any():
+                issues.append(f"차주 {int(off.sum())}명의 결과가 다르다")
+        s2 = cf.summarize(res2, exposure_total=float(summ["EXP_TOTAL"]),
+                          exposure_in_scope=float(summ["EXP_IN_SCOPE"]))
+        bad = [k for k, v in s2.items() if k not in summ.index or not close(summ[k], v)]
+        if bad:
+            issues.append("요약 지표 불일치: " + ", ".join(bad[:6]))
+        if not close(summ["FE_S12"], float(summ["FE_S1"]) + float(summ["FE_S2"])):
+            issues.append("Scope 1+2 합계")
+        key = ["obligor_id", "exception_code"]
+        if set(map(tuple, exc[key].values)) != set(map(tuple, exc2[key].values)):
+            issues.append("예외 원장이 재계산과 다르다")
+        sb = t["clm_fe_sensitivity"].set_index("scenario_id")
+        if "BASE" not in sb.index or not close(sb.at["BASE", "financed_s12"], summ["FE_S12"]) \
+                or not close(sb.at["BASE", "financed_s3"], summ["FE_S3"]):
+            issues.append("민감도 기준 행이 요약과 다르다")
+    report.add(ConsistencyCheck(
+        "financed_recompute_matches", "PASS" if not issues else "FAIL",
+        f"입력 원장 5장(설정 수치, 업종 계수, 업종 대응, 차주 재무, 배출 자료)만으로 다시 낸 "
+        f"차주 {len(res)}명의 귀속계수, Scope 별 금융배출량, 품질 점수와 요약 지표 "
+        f"{len(summ)}개, 예외 {len(exc)}건이 원장과 같다 (Scope 1+2 "
+        f"{float(summ['FE_S12']):,.0f} tCO2e, Scope 3 {float(summ['FE_S3']):,.0f} tCO2e. "
+        "Scope 3 은 합산하지 않고 따로 싣는다)"
+        if not issues else "금융배출량 재계산 불일치: " + "; ".join(issues),
+        metric=float(summ["FE_S12"]), blocks_approval=bool(issues)))
+
+    # 4. 귀속계수 범위: 0 초과, 상한 이하이고 귀속계수가 없는 건은 잔액 기반 추정뿐인가
+    inc = res[res["included"].astype(bool)]
+    af = inc["af_applied"].astype(float)
+    cap = val.get("AF-CAP")
+    n_bad = int((af.dropna() <= 0).sum())
+    if pd.notna(cap):
+        n_bad += int((af.dropna() > float(cap) * (1 + FE_TOL)).sum())
+    n_bad += int((af.isna() & ~(inc[["option_s1", "option_s2", "option_s3"]] == "3c")
+                  .all(axis=1)).sum())
+    report.add(ConsistencyCheck(
+        "financed_attribution_bounds", "PASS" if n_bad == 0 else "FAIL",
+        f"산출 포함 차주 {len(inc)}명의 귀속계수가 0 초과 "
+        + (f"{float(cap):g} 이하" if pd.notna(cap) else "(상한 미설정)")
+        + f"이고, 귀속계수가 없는 {int(af.isna().sum())}명은 전 Scope 를 잔액 기반으로 추정했다"
+        if n_bad == 0 else f"귀속계수 범위 밖 또는 근거 없는 산출 {n_bad}명",
+        metric=float(af.max()) if af.notna().any() else None))
+
+    # 5. 포함 범위 대사: 포트폴리오 잔액과 맞는가, 얼마가 산출 밖인가
+    issues = []
+    if portfolio is not None and {"asset_class", "balance", "obligor_id"} <= set(portfolio.columns):
+        corp = portfolio[portfolio["asset_class"] == cf.ASSET_CLASS]
+        if not close(summ["EXP_TOTAL"], float(portfolio["balance"].sum())):
+            issues.append("총익스포저가 포트폴리오 잔액 합계와 다르다")
+        if not close(float(bi["balance"].sum()), float(corp["balance"].sum())):
+            issues.append("차주 입력의 잔액 합계가 기업대출 잔액과 다르다")
+        if len(bi) != int(corp["obligor_id"].nunique()):
+            issues.append("차주 수가 기업대출 차주 수와 다르다")
+    else:
+        issues.append("포트폴리오가 없어 잔액을 대사하지 못했다")
+    if not close(float(summ["EXP_COVERED"]) + float(summ["EXP_EXCLUDED"]), summ["EXP_IN_SCOPE"]):
+        issues.append("산출 포함과 제외의 합이 산정 대상과 다르다")
+    asset = t["clm_fe_breakdown"]
+    asset = asset[(asset["dimension"] == cf.DIM_ASSET)
+                  & (asset["status"] == cf.STATUS_UNMEASURED)]
+    gap = float(summ["EXP_UNMEASURED"]) + float(summ["EXP_EXCLUDED"])
+    if issues:
+        status, detail = "FAIL", "포함 범위 대사 불일치: " + "; ".join(issues)
+    elif gap > 0:
+        status = "WARN"
+        detail = (
+            f"잔액 대사는 맞다. 총익스포저 대비 산출 포함 비율 {float(summ['COV_TOTAL']):.1%}: "
+            f"산정 방법을 구현하지 않은 자산군 {len(asset)}개 "
+            f"{float(summ['EXP_UNMEASURED']) / 1e8:,.0f}억은 미산출이고 (0 으로 적지 않음), "
+            f"기업대출 중 산출에서 뺀 잔액은 {float(summ['EXP_EXCLUDED']) / 1e8:,.0f}억이다")
+    else:
+        status, detail = "PASS", "전 익스포저가 산출에 들어갔다"
+    report.add(ConsistencyCheck("financed_coverage_reconciles", status, detail,
+                                metric=float(summ["COV_TOTAL"])))
+
+    # 6. 예외: 결과와 예외 원장이 맞는가, 사람이 볼 예외가 몇 건인가
+    issues = []
+    out = res[~res["included"].astype(bool)]
+    ex_out = set(exc.loc[~exc["included"].astype(bool), "obligor_id"])
+    if set(out["obligor_id"]) != ex_out:
+        issues.append("산출 제외 차주와 제외 예외가 다르다")
+    capped = set(res.loc[res["af_raw"] > res["af_applied"] * (1 + FE_TOL), "obligor_id"])
+    if capped != set(exc.loc[exc["exception_code"] == cf.EX_CAP, "obligor_id"]):
+        issues.append("상한 적용 차주와 상한 예외가 다르다")
+    counts = exc.groupby("exception_name", sort=True).size()
+    if issues:
+        status, detail = "FAIL", "예외 원장 불일치: " + "; ".join(issues)
+    elif len(exc):
+        status = "WARN"
+        # 종류는 0건도 정해진 순서로 다 적는다. 건수가 0 인 종류가 빠지면 문장 꼴이 실행마다 달라진다
+        detail = (f"예외 {len(exc)}건이 처리 규칙과 함께 원장에 있다 ("
+                  + ", ".join(f"{name} {int(counts.get(name, 0))}건"
+                              for name, _handling, _included in cf.EXCEPTIONS.values())
+                  + f"). 산출에서 뺀 차주 {len(out)}명. 예외 처리의 승인은 사람이 한다")
+    else:
+        status, detail = "PASS", "예외 0건"
+    report.add(ConsistencyCheck("financed_exceptions_recorded", status, detail,
+                                metric=float(len(exc))))
+
+    # 7. 설정 수치와 업종 대응의 승인 상태
+    bad_ev = prm[~prm["evidence_status"].isin(EVIDENCE_STATUS)]
+    no_basis = prm[prm["basis"].fillna("").str.strip() == ""]
+    n_ex = int((prm["setting_status"] == cf.SET_EXAMPLE).sum())
+    n_ctrl = int((prm["setting_status"] == cf.SET_CONTROL).sum())
+    n_map = int((smap["mapping_status"] == cf.MAP_JUDGEMENT).sum())
+    if len(bad_ev) or len(no_basis):
+        status = "FAIL"
+        detail = f"근거 누락 {len(no_basis)}행, 허용 밖 근거 상태 {len(bad_ev)}행"
+    elif n_ex or n_ctrl or n_map:
+        status = "WARN"
+        detail = (f"설정 수치 {len(prm)}행 전부 근거와 근거 상태 기재. 예시 설정값 {n_ex}행"
+                  f"(자산회전율, 유통마진율, 경유와 클링커 배출계수 등)과 통제 가정 {n_ctrl}행"
+                  f"(귀속계수 상한)은 기관 승인 전이다. 업종 대응 {n_map}개는 이 저장소의 "
+                  "판단이며 통계 분류 연계표와 대조하지 않았다. 업종 계수는 미국 산업연관 "
+                  "모형의 값이라 국내 생산 구조와의 차이는 재지 않았다")
+    else:
+        status, detail = "PASS", f"설정 수치 {len(prm)}행 전부 승인된 값이다"
+    report.add(ConsistencyCheck("financed_settings_pending_approval", status, detail,
+                                metric=float(n_ex + n_ctrl)))
+
+    # 8. 차주 자료의 출처: 합성이면 결과는 방법과 통제의 예시다
+    n_syn = int((bi["data_origin"] == cf.ORIGIN_SYNTHETIC).sum())
+    ratio = summ.get("CHALLENGER_RATIO")
+    report.add(ConsistencyCheck(
+        "financed_inputs_synthetic", "WARN" if n_syn else "PASS",
+        (f"차주 {len(bi)}명 중 {n_syn}명의 재무와 배출 자료가 합성 참조 자료다 (잔액과 "
+         "부채비율만 포트폴리오에서 온다). 금융배출량 수치는 방법과 통제의 예시이며 기관의 "
+         "추정치가 아니다. "
+         + ("추정치와 실측치를 견줄 차주는 없다" if pd.isna(ratio) else
+            "보고값과 활동자료도 업종 계수 추정치에서 만든 값이라 추정치 대 실측치 "
+            f"{float(ratio):.2f}배는 절차의 예시다"))
+        if n_syn else f"차주 {len(bi)}명의 재무와 배출 자료가 전부 등록 자료다",
+        metric=float(n_syn)))
+
+    # 9. 공시 사실값: 값이 원천 원장과 같고 원천이 실재하는가
+    fact = t["disc_climate_fact"]
+    dims = set(t["clm_fe_breakdown"]["dimension"])
+    issues = []
+    for r in fact.to_dict("records"):
+        src, key = r["source_table"], r["source_key"]
+        if pd.isna(src):
+            if pd.notna(r["value"]):
+                issues.append(f"{r['fact_id']} 원천 없는 값")
+        elif src not in t:
+            issues.append(f"{r['fact_id']} 원천 원장 없음")
+        elif src == cd.SRC_SUMMARY and (key not in summ.index or not close(r["value"], summ[key])):
+            issues.append(f"{r['fact_id']} 값 불일치")
+        elif src == cd.SRC_BREAKDOWN and key not in dims:
+            issues.append(f"{r['fact_id']} 구분 축 없음")
+    open_items = fact[fact["status"] != cd.FACT_PILOT]
+    by_status = open_items["status"].value_counts()
+    if issues:
+        status, detail = "FAIL", "공시 사실값 추적 불일치: " + ", ".join(issues)
+    else:
+        status = "WARN" if len(open_items) else "PASS"
+        # 상태는 0개도 정해진 순서로 다 적는다. 어느 항목인지는 공시 사실값 원장의 상태 열에 있다
+        detail = (f"공시 요구 항목 {len(fact)}개의 원천 원장과 키가 실재하고 수치 "
+                  f"{int(fact['value'].notna().sum())}개가 금융배출량 요약 원장과 같다"
+                  + (f". 미완 항목 {len(open_items)}개 ("
+                     + ", ".join(f"{s} {int(by_status.get(s, 0))}개"
+                                 for s in cd.FACT_STATUS if s != cd.FACT_PILOT) + ")"
+                     if len(open_items) else ""))
+    report.add(ConsistencyCheck("disclosure_fact_traces_to_source", status, detail,
+                                metric=float(len(open_items))))
+
+    # 10. 적용 판정: 일정 산술이 기준값과 맞는가, 판정이 확정인가
+    ap = t["disc_climate_applicability"]
+    want = {int(p): (float(thr), int(y)) for p, thr, y, _c in CLIMATE_DISCLOSURE_PHASES}
+    issues = []
+    for r in ap.to_dict("records"):
+        thr, year = want.get(int(r["phase"]), (None, None))
+        if thr is None or not close(r["asset_threshold"], thr) \
+                or int(r["first_disclosure_year"]) != year \
+                or int(r["first_fiscal_year"]) != year - 1 \
+                or int(r["scope3_disclosure_year"]) != year + CLIMATE_SCOPE3_RELIEF_YEARS \
+                or int(r["scope3_fiscal_year"]) != year + CLIMATE_SCOPE3_RELIEF_YEARS - 1:
+            issues.append(f"{int(r['phase'])}단계 일정")
+        if bool(r["size_met"]) != (float(r["size_amount"]) >= float(r["asset_threshold"])):
+            issues.append(f"{int(r['phase'])}단계 규모 판정")
+        if r["size_basis"] == cd.SIZE_PROXY and not close(r["size_amount"], summ["EXP_TOTAL"]):
+            issues.append("규모 대용값이 총익스포저와 다르다")
+    if set(ap["phase"].astype(int)) != set(want) or int(ap["is_cohort"].sum()) > 1:
+        issues.append("단계 구성")
+    foreign = bool((ap["determination"] == cd.DET_FOREIGN).all())
+    mine = ap[ap["is_cohort"].astype(bool)]
+    if issues:
+        status, detail = "FAIL", "적용 판정 불일치: " + ", ".join(issues)
+    elif foreign:
+        status, detail = "PASS", "국외 기관이라 국내 기후 공시 일정의 적용 대상이 아니다"
+    elif not len(mine):
+        status = "WARN"
+        detail = ("규모가 모든 단계의 기준에 못 미친다 (" + str(ap["size_basis"].iloc[0])
+                  + " 기준). 일정은 자본시장법 개정이 전제다. 대상 여부의 확정은 사람이 한다")
+    else:
+        m = mine.iloc[0]
+        status = "WARN"
+        detail = (f"{int(m['phase'])}단계(연결자산 {float(m['asset_threshold']) / 1e12:g}조원 "
+                  f"이상)에 해당: 판정 '{m['determination']}', 규모 근거 '{m['size_basis']}', "
+                  f"상장 구분 '{m['listing_status']}'. 최초 공시 "
+                  f"{int(m['first_disclosure_year'])}년, Scope 3 (금융배출량 포함) "
+                  f"{int(m['scope3_disclosure_year'])}년은 자본시장법 개정이 전제다. 대상 여부의 "
+                  "확정은 사람이 한다")
+    report.add(ConsistencyCheck("disclosure_applicability_schedule", status, detail))
+
+    # 11. 제도 일정과 관할권 비교의 근거: 확인일과 근거 상태가 있는가
+    cal, jur = t["disc_climate_calendar"], t["disc_climate_jurisdiction"]
+    both = pd.concat([cal[["evidence_status", "checked_on"]],
+                      jur[["evidence_status", "checked_on"]]])
+    n_bad = int((~both["evidence_status"].isin(EVIDENCE_STATUS)).sum()
+                + both["checked_on"].isna().sum())
+    n_unseen = int((both["evidence_status"] != "원문확인").sum())
+    n_law = int((cal["status"] == cd.ST_LAW).sum())
+    checked = str(both["checked_on"].max())
+    asof = str((meta or {}).get("asof") or "")
+    if n_bad:
+        status, detail = "FAIL", f"근거 상태 또는 확인일 결손 {n_bad}행"
+    else:
+        status = "WARN" if n_unseen or n_law or asof > checked else "PASS"
+        detail = (f"제도 일정 {len(cal)}건과 관할권 비교 {len(jur)}행에 근거 상태와 확인일"
+                  f"({checked})이 있다. 법 개정이 전제인 일정 {n_law}건, 원문을 열람하지 못한 "
+                  f"행 {n_unseen}개. 확인일 이후의 변동은 반영돼 있지 않아 대외에 쓰기 전에 "
+                  "다시 확인한다")
+    report.add(ConsistencyCheck("disclosure_reference_evidence", status, detail,
+                                metric=float(n_unseen)))
+
+
 def run_consistency_checks(
     *,
     sa_results: pd.DataFrame | None = None,
@@ -2425,6 +2760,7 @@ def run_consistency_checks(
     ledger_tables: dict | None = None,
     ai_incident_result: Any = None,
     agent_risk_result: Any = None,
+    financed_emissions_result: Any = None,
 ) -> ValidationReport:
     """Run all available checks; missing inputs skip relevant checks."""
     rep = ValidationReport()
@@ -2508,5 +2844,7 @@ def run_consistency_checks(
     _check_irb_estimation_ledgers(ledger_tables, asof, rep)
     _check_ai_incident(ledger_tables, ai_incident_result, bis_result, rep)
     _check_agent_risk(ledger_tables, agent_risk_result, rwa_total_for_bis, rep)
+    _check_financed_emissions(ledger_tables, financed_emissions_result, portfolio,
+                              meta, rep)
 
     return rep

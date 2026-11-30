@@ -3,11 +3,14 @@
 req_trace.py 와 같은 계약이다. 증빙 kind 도 같고(module · table · screen ·
 test), 실재 검증은 tests/test_req_trace_clr.py 가 한다.
 
-현재 상태를 있는 그대로 적는다. 이 하네스의 기후 모듈은 부문 계수로 ECL 을
-올리는 개요 수준(risk_lib.climate)과 NGFS 탄소가격 경로로 CET1 경로를 그리는
-자본 통합(risk_lib.stress.climate_capital) 둘뿐이다. 상세설계가 정한 표준
-원장 clr_* 36장은 카탈로그에 한 장도 없고, 차주·자산 단위 전이, 공간매핑,
-공시, 인터페이스 계약은 없다. 그러므로 '반영'은 0건이고 '부분'만 몇 건이다.
+현재 상태를 있는 그대로 적는다. 이 하네스의 기후 모듈은 넷이다. 부문 계수로
+ECL 을 올리는 개요 수준(risk_lib.climate), NGFS 탄소가격 경로로 CET1 경로를 그리는
+자본 통합(risk_lib.stress.climate_capital), PCAF 기업대출 금융배출량
+(risk_lib.climate_financed), 기후 공시 적용 판정과 공시 사실값 추적
+(risk_lib.climate_disclosure)이다. 상세설계가 정한 표준 원장 clr_* 36장은
+카탈로그에 한 장도 없다. 금융배출량과 공시 원장은 clm_fe_* · disc_climate_*
+이름으로 따로 있고 표준 원장의 형식을 따르지 않는다. 차주·자산 단위 전이,
+공간매핑, 인터페이스 계약은 없다. 그러므로 '반영'은 0건이고 '부분'만 몇 건이다.
 """
 
 from __future__ import annotations
@@ -39,9 +42,40 @@ TRACE: dict[str, tuple[str, tuple[tuple[str, str], ...], str]] = {
     "CLR-10-03": ("부분", (("module", "risk_lib.stress.climate_capital"),),
                   "시나리오별 연도 CET1 비율 경로는 있다. 자본변동표와 거시·산업·직접 "
                   "충격 중복제거는 없다"),
+    "CLR-13-01": ("부분", (("module", "risk_lib.climate_disclosure"),
+                          ("table", "disc_climate_applicability"),
+                          ("table", "disc_climate_calendar"),
+                          ("screen", "기후 공시"),
+                          ("test", "test_applicability_follows_the_phase_thresholds")),
+                  "단계별 기준에 기관 규모를 대어 적용 단계, 최초 공시와 Scope 3 공시 연도, "
+                  "기준버전을 내고 공시 일정을 원장으로 둔다. 규모는 대출잔액 합계 대용값이고 "
+                  "상장 여부가 미설정이라 판정은 보류이며, 일정은 자본시장법 개정이 전제다"),
+    "CLR-13-02": ("부분", (("module", "risk_lib.climate_financed"),
+                          ("table", "clm_fe_borrower_result"),
+                          ("table", "clm_fe_summary"),
+                          ("table", "clm_fe_exception"),
+                          ("screen", "금융배출량"),
+                          ("test", "test_worked_example_reproduces_the_portfolio_figures")),
+                  "PCAF 기업대출 방법으로 귀속계수, 자료 유형별 데이터 품질 점수, Scope 3 을 "
+                  "따로 둔 금융배출량과 포함 비율을 낸다. 기업대출 외 자산군은 미산출이고, "
+                  "차주 재무와 배출 자료는 합성이며, 표준 원장 clr_emission 형식은 아니다"),
+    "CLR-13-03": ("부분", (("module", "risk_lib.climate_disclosure"),
+                          ("table", "disc_climate_fact"),
+                          ("screen", "기후 공시"),
+                          ("test", "test_disclosure_facts_trace_to_the_summary_ledger")),
+                  "공시 요구 항목마다 원천 원장과 키를 적고 수치를 금융배출량 요약 원장에서 "
+                  "읽는다. 서술 항목과 기관 결정 항목은 사람 몫으로 남겼고, 증빙묶음"
+                  "(clr_disclosure)과 공시 승인 기록은 없다"),
     "CLR-14-01": ("부분", (("module", "risk_lib.validation.independent"),),
-                  "3선 독립검증 요청·게이트는 있으나 기후 수치는 재계산 범위"
-                  "(RECALC_SCOPE)에 없다"),
+                  "3선 독립검증 요청·게이트가 있고 금융배출량 4개 수치(Scope 1+2, Scope 3, "
+                  "가중 데이터 품질 점수, 포함 비율)는 재계산 범위(RECALC_SCOPE)에 있다. "
+                  "기후 ECL 상승분과 기후 자본 경로는 아직 범위 밖이다"),
+    "CLR-14-03": ("부분", (("table", "clm_fe_sensitivity"),
+                          ("table", "clm_fe_borrower_result"),
+                          ("test", "test_sensitivity_moves_only_the_estimated_part")),
+                  "금융배출량에 한해 가정을 하나씩 바꾼 민감도 6종과 업종 계수 추정치 대 "
+                  "실측치 비교(챌린저)가 있다. 실측치가 합성이라 절차의 예시이고, 기후 전환·"
+                  "물리 위험 모형의 성능·안정성 표는 없다"),
     "CLR-16-04": ("부분", (("module", "risk_lib.ops_pages.capital_stress"),),
                   "운영 보고서 50번(기후 자본 경로)이 있다. 감독 제출본과 실무 보고서, "
                   "세 보고서 간 대사는 없다"),
@@ -94,12 +128,8 @@ UNASSESSED: dict[str, str] = {
     "CLR-12-02": "기후 약정 이행원장과 기한경과 사건이 없다",
     "CLR-12-03": "기후 조기경보 규칙과 재평가 배정·종결 증빙이 없다",
     "CLR-12-04": "use-test 증빙과 미이행 항목 목록이 없다",
-    "CLR-13-01": "공시 적용대상 판정과 기준버전·공시 캘린더가 없다",
-    "CLR-13-02": "금융배출량(financed_emissions) 산정과 coverage(clr_emission)가 없다",
-    "CLR-13-03": "공시 사실값의 근거 추적과 증빙묶음(clr_disclosure)이 없다",
     "CLR-13-04": "회계와 공시의 미래재무영향 차이 설명표가 없다",
     "CLR-14-02": "기후 사건 귀속 백테스트와 표본 한계 보고가 없다",
-    "CLR-14-03": "기후 모형 성능·안정성 표와 챌린저 대체결과가 없다",
     "CLR-14-04": "기후 검증의견 발급과 조치 종결 로그(clr_finding)가 없다",
     "CLR-15-01": "수신 파일·엔진 계약 검증과 행별 오류 반환이 없다",
     "CLR-15-02": "멱등 run_id 와 재전송 응답 규약(clr_api_request)이 없다",

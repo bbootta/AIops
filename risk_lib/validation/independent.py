@@ -136,6 +136,24 @@ RECALC_SCOPE: tuple[tuple[str, str, str], ...] = (
     ("agent_op_internal_capital_addon",
      "Agent 사고 운영리스크 내부자본 가산 (적용 심도의 최대 1차 손실 한 건)",
      "요건 HM-08 · HM-09. 크기는 st_ai_impact 에서 읽는다 (사고 발생을 전제한 조건부 값)"),
+    # 금융배출량 (risk_lib.climate_financed). 차주 재무와 배출 자료가 합성 참조 자료이고
+    # 업종 계수는 미국 산업연관 모형의 값이다. 3선이 입력 원장에서 다시 계산하고 계수의
+    # 가격 기준, 업종 대응, 귀속계수 상한 가정에 도전해야 한다.
+    ("financed_emissions_s12",
+     "금융배출량 Scope 1+2 (tCO2e, 기업대출)",
+     "요건 CLR-13-02 · CLR-14-01. PCAF Part A 제3판 5.2절. Σ(귀속계수 × 차주 배출량), "
+     "귀속계수 = 대출잔액 / (자기자본 + 부채) 또는 EVIC. 입력은 clm_fe_borrower_input · "
+     "clm_fe_emission_input · clm_fe_sector_factor · clm_fe_sector_map · clm_fe_param"),
+    ("financed_emissions_s3",
+     "금융배출량 Scope 3 (tCO2e, 기업대출, Scope 1+2 와 합산하지 않음)",
+     "요건 CLR-13-02. 업종 계수의 Scope 3 은 공급망 상류만이다 (하류 배출 없음)"),
+    ("financed_dq_s12",
+     "금융배출량 가중 데이터 품질 점수 Scope 1+2 (잔액 가중, 1점이 가장 좋음)",
+     "PCAF Part A 제3판 표 5.2-1. Σ(잔액 × 점수) / Σ 잔액. 차주의 점수는 Scope 1 과 2 중 "
+     "품질이 낮은 쪽이다"),
+    ("financed_coverage",
+     "금융배출량 산출 포함 비율 (산출 포함 익스포저 / 총익스포저)",
+     "한국 지속가능성 공시기준 제2호 문단 B62. 기업대출 외 자산군은 미산출이다"),
 )
 
 
@@ -467,6 +485,7 @@ def _headline(result, tables: dict[str, pd.DataFrame] | None
         "ccf_realised_mean": _ccf_realised(t),
         **_ai_headline(t),
         **_agent_headline(t),
+        **_financed_headline(t),
     }
 
 
@@ -555,6 +574,18 @@ def _agent_headline(tables: dict) -> dict[str, float | None]:
             if len(hit) and pd.notna(hit.iloc[0]):
                 out[key] = float(hit.iloc[0])
     return out
+
+
+def _financed_headline(tables: dict) -> dict[str, float | None]:
+    """금융배출량 헤드라인. 요약 원장에서 읽고, 원장이 없으면 지어내지 않고 None."""
+    keys = {"financed_emissions_s12": "FE_S12", "financed_emissions_s3": "FE_S3",
+            "financed_dq_s12": "DQ_S12", "financed_coverage": "COV_TOTAL"}
+    s = tables.get("clm_fe_summary")
+    if s is None or not len(s):
+        return {k: None for k in keys}
+    v = s.set_index("metric_id")["value"]
+    return {k: (float(v[m]) if m in v.index and pd.notna(v[m]) else None)
+            for k, m in keys.items()}
 
 
 def _ccf_realised(tables: dict) -> float | None:
@@ -692,6 +723,36 @@ KNOWN_ASSUMPTIONS: tuple[str, ...] = (
     "않았다. 통제 연결 모수(긴급정지·탐지 소요 시간)는 기록만 하고 손실 크기에 잇지 "
     "않았으며, 운영리스크 내부자본 가산은 적용 심도의 최대 1차 손실 한 건이다 "
     "(aig_contagion · aig_internal_addon).",
+    # ---- 금융배출량과 기후 공시 (요건 CLR-13-01 · CLR-13-02 · CLR-13-03).
+    "금융배출량의 차주 재무(자기자본, 부채, 총자산, EVIC, 매출), 세부 업종, 상장 여부, 보고 "
+    "배출량, 활동자료는 **합성 참조 자료**다. 이 저장소의 포트폴리오에 그 자료가 없어 차주 "
+    "식별자의 지문으로 만든다. 잔액과 부채비율만 포트폴리오에서 온다. 금융배출량 수치는 "
+    "방법과 통제의 예시이며 기관의 추정치가 아니다 "
+    "(risk_lib.climate_financed.synthetic_inputs · clm_fe_borrower_input · "
+    "clm_fe_emission_input).",
+    "합성 보고 배출량과 활동자료는 업종 계수 추정치에 지문 배수(0.5~3.0)를 곱해 만든다. "
+    "그래서 업종 계수 추정치 대 실측치의 비교는 절차의 예시이고 계수 편향의 추정치가 아니다 "
+    "(clm_fe_borrower_result.challenger_ratio).",
+    "금융배출량의 업종 계수는 **미국 산업연관 모형(USEEIO v2.6.0)** 의 값이며 국내 생산 "
+    "구조와의 차이는 재지 않았다. Scope 2 계수는 전력 직접 구매분만 반영한 근사이고 Scope 3 "
+    "계수는 공급망 상류에 한정된다. 세부 업종과 부문의 대응은 이 저장소의 판단이며 통계 분류 "
+    "연계표와 대조하지 않았다 (clm_fe_sector_factor · clm_fe_sector_map).",
+    "금융배출량의 귀속계수 상한 1 은 PCAF 에 근거 규정이 없는 **통제 가정**이다. 전 업종 공통 "
+    "자산회전율, 도소매업 유통마진율, 경유와 클링커의 물리 배출계수는 예시 설정값이며 기관 "
+    "승인 전이다. 2023년 국가 전력배출계수는 보도로 확인했고 원문을 열람하지 않았다 "
+    "(clm_fe_param).",
+    "금융배출량은 차주 금액을 재무자료 기준연도(설정 수치 YEAR-FIN)의 값으로 보고 환산한다. "
+    "산출 기준일의 잔액과 연도가 다를 수 있고, 환율과 생산자물가지수는 계수 기준연도와 "
+    "재무자료 기준연도 두 해의 값만 있다 (clm_fe_param).",
+    "금융배출량의 대상 자산군은 기업대출 하나다. 그 밖의 자산군은 미산출로 적고 포함 비율에 "
+    "드러낸다. 잔액 기반 추정은 잔액 × 자산회전율 × 업종 계수(3c)만 구현했고 자산 기준 "
+    "업종 계수(3b)는 없다. Scope 1+2 의 데이터 품질 점수를 두 Scope 중 품질이 낮은 쪽으로 "
+    "잡은 것은 이 저장소의 규칙이다 (risk_lib.climate_financed.calculate).",
+    "기후 공시 적용 일정은 금융위원회 최종안(2026-07-08)의 값이며 **자본시장법 개정이 "
+    "전제**다. 기관 규모는 연결자산총액 대신 대출잔액 합계를 쓴 대용값이고 상장 여부는 "
+    "미설정이라 적용 판정은 보류 상태다. 제도 일정과 관할권 비교는 2026-11-30 에 확인한 "
+    "값이며 유럽연합과 캘리포니아 행은 원문을 열람하지 못했다 "
+    "(risk_lib.climate_disclosure · risk_lib.references).",
 )
 
 

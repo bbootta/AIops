@@ -38,6 +38,7 @@ DOMAIN_LABELS = {
     "PRD-ST": "E · 통합위기상황분석",
     "PRD-CAP": "E · 통합위기상황분석",
     "PRD-ALM": "E · 통합위기상황분석",
+    "PRD-CLR": "E · 통합위기상황분석",
     "PRD-VAL": "F · 상시·독립검증",
     "PRD-AIG": "V · 증빙·승인",
     "PRD-REG": "R · 감독보고",

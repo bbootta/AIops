@@ -212,5 +212,55 @@
    "ai_stress_lcr_min"
   ],
   "chord": "sg"
+ },
+ {
+  "id": "financed-emissions",
+  "title_ko": "금융배출량·기후 공시",
+  "title_en": "Financed emissions and climate disclosure",
+  "sub": "위기상황",
+  "legacy": [
+   "금융배출량",
+   "기후 공시"
+  ],
+  "leaf_parent": false,
+  "density": "operator",
+  "explanatory": false,
+  "aisum": false,
+  "tables": [
+   "clm_fe_param",
+   "clm_fe_sector_factor",
+   "clm_fe_sector_map",
+   "clm_fe_borrower_input",
+   "clm_fe_emission_input",
+   "clm_fe_borrower_result",
+   "clm_fe_exception",
+   "clm_fe_summary",
+   "clm_fe_breakdown",
+   "clm_fe_sensitivity",
+   "disc_climate_calendar",
+   "disc_climate_jurisdiction",
+   "disc_climate_applicability",
+   "disc_climate_fact"
+  ],
+  "products": [],
+  "domains": [
+   "financed",
+   "disclosure"
+  ],
+  "min_svg": 1,
+  "checks": [],
+  "recalc": [
+   "financed_emissions_s12",
+   "financed_emissions_s3",
+   "financed_dq_s12",
+   "financed_coverage"
+  ],
+  "headline_figures": [
+   "financed_emissions_s12",
+   "financed_emissions_s3",
+   "financed_dq_s12",
+   "financed_coverage"
+  ],
+  "chord": "sh"
  }
 ]

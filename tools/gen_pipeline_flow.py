@@ -48,6 +48,7 @@ STAGES: tuple[tuple[str, str, tuple[tuple[str, tuple[str, ...]], ...]], ...] = (
         ("운영", ("opr",)),
         ("ALM·유동성", ("alm", "liq", "icaap")),
         ("위기상황", ("st",)),
+        ("금융배출량", ("clm",)),
         ("한도", ("lim",)),
     )),
     ("자본·비율", "#0ca678", (
