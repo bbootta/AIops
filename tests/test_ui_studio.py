@@ -295,14 +295,59 @@ def test_render_embeds_a_parseable_payload(studio):
     assert all(r["materialised"] for r in d["catalog"])
 
 
-def test_ncr_screen_carries_the_disclosure_case(studio):
-    """공시 기반 순자본비율 사례는 실행과 무관하게 실리고 'NCR·건전성' 화면이 그린다.
-    payload 값은 ncr_disclosure 산출 그대로다 (화면은 다시 계산하지 않는다)."""
-    from risk_lib.ncr_disclosure import case_summaries
-    h = render(studio)
-    d = _runs(h)[_primary(h)]
-    assert d["ncr_cases"] == case_summaries()
-    assert "charts:root=>ncrCaseCharts(root)" in h
+@pytest.fixture(scope="module")
+def ncr_page(studio):
+    from risk_lib import ncr_exposure as X
+    cases = X.case_runs()
+    return cases, render(studio, ncr_cases=cases)
+
+
+def test_ncr_institution_is_selectable_beside_the_bank(studio, ncr_page):
+    """외부공시 익스포져 원장 기관(KK증권사)은 은행 화면의 카드가 아니다.
+    기관 선택기로 고르는 별도 기관이며, 선택기가 읽는 기관 원장 표에 행이 있다."""
+    cases, h = ncr_page
+    d = decode_payload(h)
+    led = cases[0].run.ledger
+    assert set(d["insts"]) == {studio.institution_code, led["institution_code"]}
+    assert d["primary_inst"] == studio.institution_code       # 기본 화면은 은행 그대로
+    for code in d["insts"]:
+        for pl in d["insts"][code].values():
+            m = pl["institution"]["tables"]["inst_master"]
+            codes = [r[m["columns"].index("institution_code")] for r in m["rows"]]
+            assert led["institution_code"] in codes and studio.institution_code in codes
+    bank = d["insts"][studio.institution_code][studio.asof]
+    assert "ncr_cases" not in bank and "ncrCaseCharts" not in h
+    assert "const NCR_VIEWS" in h and "ncrScreen(label,s,h)" in h
+    # 사례를 싣지 않으면 기관은 은행 하나다
+    assert set(decode_payload(render(studio))["insts"]) == {studio.institution_code}
+
+
+def test_ncr_institution_payload_is_the_engine_output(ncr_page):
+    """KK 화면의 값은 ncr_exposure 산출 그대로다 (화면은 다시 계산하지 않는다)."""
+    from risk_lib import ncr_exposure as X
+    cases, h = ncr_page
+    c = cases[0]
+    led, n = c.run.ledger, c.run.result
+    kk = decode_payload(h)["insts"][led["institution_code"]][led["asof"]]
+    assert kk["meta"]["regime"] == "NCR"
+    assert kk["meta"]["run_id"] == X.run_identifier(led)
+    assert kk["meta"]["n_rows"] == len(led["rows"])
+    hl = kk["ncr"]["headline"]
+    for key, want in [("ncr", n.ncr), ("market", n.risk.market_risk),
+                      ("credit", n.risk.credit_risk),
+                      ("operational", n.risk.operational_risk),
+                      ("total_risk", n.risk.total),
+                      ("noc", n.noc.net_operating_capital),
+                      ("required_capital", n.required_capital)]:
+        assert hl[key] == pytest.approx(float(want)), key
+    ex = kk["ncr"]["frames"]["exposure"]
+    assert len(ex["rows"]) == len(led["rows"])
+    assert kk["independent"]["request_id"] == c.request.request_id
+    assert kk["independent"]["status"] == c.gate.status
+    assert kk["ncr"]["derivatives"]["otc_notional"] == 0
+    # 대외 화면에 저장소 경로나 응답 파일 위치가 남지 않는다
+    blob = json.dumps(kk, ensure_ascii=False)
+    assert not re.search(r"/home/|docs/independent_validation|risk_lib/", blob)
 
 
 def test_rendered_kpis_match_the_engine(studio):
