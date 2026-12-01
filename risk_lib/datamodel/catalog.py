@@ -576,7 +576,7 @@ NCR_COMPONENT = TableSpec(
           allowed=("영업용순자본", "총위험액", "필요유지자기자본")),
         C("amount", "float", "금액", nullable=False, unit="KRW"),
         C("citation", "text", "근거 조항", nullable=True,
-          citation="금융투자업규정 제3-6·11·21조"),
+          citation="금융투자업규정 제3-11·12·14·15·22·23조, 시행령 별표 1"),
     ),
     primary_key=("asof", "component"),
 )

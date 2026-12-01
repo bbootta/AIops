@@ -425,24 +425,41 @@ def materialize_market(result, portfolio, base) -> dict[str, pd.DataFrame]:
     })
 
     n = compute_ncr_from_result(result, seed=seed)
+    out.update({"mkt_trade": trade, "mkt_ipv": ipv,
+                "ncr_component": ncr_component_frame(n, asof)})
+    return out
+
+
+# 순자본비율 구성요소의 근거 조항 (금융투자업규정, 필요유지자기자본은 시행령).
+# 이전에는 차감에 제3-11조, 가산에 제3-14조(차감항목 조), 위험액에 제3-21조(옵션
+# 위험액 조)가 붙어 있었다.
+_NCR_RISK_CITATION = {"시장위험액": "제3-15조", "신용위험액": "제3-22조",
+                      "운영위험액": "제3-23조"}
+
+
+def ncr_component_frame(n, asof: str) -> pd.DataFrame:
+    """`ncr_component` 원장. 분류별 합이 곧 영업용순자본·총위험액·필요유지자기자본이다.
+
+    공시 산출(`risk_lib.ncr_disclosure`)도 같은 함수로 원장을 만든다. 두 경로가
+    따로 만들면 같은 원장 이름이 다른 행 구성을 갖게 된다.
+    """
     rows = [{"asof": asof, "component": "자산총액", "category": "영업용순자본",
-             "amount": n.noc.total_assets, "citation": "제3-6조"},
+             "amount": n.noc.total_assets, "citation": "제3-11조"},
             {"asof": asof, "component": "부채총액", "category": "영업용순자본",
-             "amount": -n.noc.total_liabilities, "citation": "제3-6조"},
+             "amount": -n.noc.total_liabilities, "citation": "제3-11조"},
             {"asof": asof, "component": "차감항목", "category": "영업용순자본",
-             "amount": -n.noc.total_deduction, "citation": "제3-11조"},
+             "amount": -n.noc.total_deduction, "citation": "제3-14조"},
             {"asof": asof, "component": "가산항목", "category": "영업용순자본",
-             "amount": n.noc.total_addition, "citation": "제3-14조"}]
+             "amount": n.noc.total_addition, "citation": "제3-12조"}]
     for _, r_ in n.risk.by_component.iterrows():
         rows.append({"asof": asof, "component": r_["component"],
                      "category": "총위험액", "amount": float(r_["amount"]),
-                     "citation": "제3-21조"})
+                     "citation": _NCR_RISK_CITATION[r_["component"]]})
     rows.append({"asof": asof, "component": "필요유지자기자본",
                  "category": "필요유지자기자본",
-                 "amount": n.required_capital, "citation": "제3-6조 (최저×70%)"})
-    ncr = pd.DataFrame(rows, columns=cat.NCR_COMPONENT.column_names)
-    out.update({"mkt_trade": trade, "mkt_ipv": ipv, "ncr_component": ncr})
-    return out
+                 "amount": n.required_capital,
+                 "citation": "시행령 별표 1 (최저×70%)"})
+    return pd.DataFrame(rows, columns=cat.NCR_COMPONENT.column_names)
 
 
 

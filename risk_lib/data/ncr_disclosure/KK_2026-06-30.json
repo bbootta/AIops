@@ -1,0 +1,85 @@
+{
+ "schema": "heimdall.ncr_disclosure/1",
+ "institution_label": "KK증권사",
+ "institution_label_en": "KK Securities",
+ "institution_code": "KK",
+ "institution_type": "증권",
+ "asof": "2026-06-30",
+ "data_origin": "외부공시",
+ "basis": "개별",
+ "unit": "원",
+ "balance_sheet": {
+  "total_assets": 3698077744113,
+  "total_liabilities": 3434045415635,
+  "total_equity": 264032328478
+ },
+ "deductions": {
+  "유형자산": 29541004623,
+  "선급금, 선급법인세, 이연법인세자산 및 선급비용": 5973927507,
+  "잔존만기 3개월 초과 대출채권": 45678290779,
+  "특수관계인 채권등": 2508717718,
+  "임차보증금 및 전세권 금액": 1466860740,
+  "기타 차감항목": 16690505740
+ },
+ "additions": {
+  "유동자산 대손충당금": 690011323,
+  "금융리스부채": 17508338740
+ },
+ "market_risk_items": {
+  "주식위험액": 3355616043,
+  "금리위험액": 73750000,
+  "외환위험액": 162965997,
+  "집합투자증권등위험액": 10465426047
+ },
+ "credit_risk": 20122525503,
+ "operational_risk": {
+  "business_line_amount": 17238053070,
+  "grade_adjustment": 0
+ },
+ "licenses": {
+  "법정자본금 합계 (단위 구성 미공시)": 16000000000
+ },
+ "leverage": {
+  "bs_total_assets": 3698077744113,
+  "bs_equity": 264032328478,
+  "asset_deductions": {
+   "투자자예치금(예금, 신탁)": 2263430707216,
+   "대손준비금": 126560041,
+   "장내 위탁매매 일시계상 미수금": 451915498390,
+   "장외 채권 및 외국환 거래 일시계상 미수금": 498283838138
+  },
+  "equity_deductions": {
+   "대손준비금": 126560041
+  }
+ },
+ "consecutive_net_loss": false,
+ "disclosed": {
+  "net_worth": 264032328478,
+  "total_deduction": 101859307107,
+  "total_addition": 18198350063,
+  "net_operating_capital": 180371371434,
+  "market_risk": 14057758087,
+  "credit_risk": 20122525503,
+  "operational_business_line": 17238053070,
+  "operational_risk": 17238053070,
+  "total_risk": 51418336660,
+  "surplus": 128953034774,
+  "legal_minimum_capital": 16000000000,
+  "required_capital": 11200000000,
+  "ncr_pct": {
+   "value": 1151.37,
+   "decimals": 2
+  },
+  "leverage_pct": {
+   "value": 184,
+   "decimals": 0
+  }
+ },
+ "disclosed_notes": {
+  "legal_minimum_capital": "단위 구성 미공시, 합계 수기입력",
+  "ncr_pct": "순자본비율 및 잉여자본 공시 1151.37%"
+ },
+ "assumptions": [
+  "직전 분기 값은 3분기 업무보고서의 전기말 열이다. 신용위험액은 합계만 확보했다."
+ ]
+}

@@ -252,18 +252,19 @@ COVERAGE: dict[str, Coverage] = {
                       "ops/67_market_data"),
     "SEC-PRC-005": _C("covered", "risk_lib.ipv (소스 위계·MR-F003 판정·평가조정·aging)",
                       "ops/66_ipv"),
-    "SEC-NCR-001": _C("partial", "risk_lib.ncr.required_capital · LICENSE_CAPITAL_REQUIREMENT",
+    "SEC-NCR-001": _C("partial", "risk_lib.ncr.required_capital · LICENSE_UNITS",
                       "ops/64_ncr",
-                      "인가업무 단위별 필요자기자본 구조는 구현, 실제 인가 내역·"
-                      "국가별 Rule Pack(US Net Capital·EU IFR/IFD)은 미구현"),
+                      "시행령 별표 1 인가업무 단위코드(최저자기자본)와 70% 유지비율은 구현, "
+                      "등록업무 단위·국가별 Rule Pack(US Net Capital·EU IFR/IFD)은 미구현"),
     "SEC-NCR-002": _C("partial", "risk_lib.ncr.compute_net_operating_capital",
                       "ops/64_ncr",
                       "자산−부채−차감+가산 구조와 규정 항목목록은 구현, "
                       "차감항목별 인정범위는 기관 승인 사양 필요"),
-    "SEC-NCR-003": _C("partial", "risk_lib.ncr.compute_total_risk",
+    "SEC-NCR-003": _C("partial", "risk_lib.ncr.compute_total_risk · compute_operational_risk",
                       "ops/64_ncr",
-                      "시장+신용+운영 단순합 구조는 구현, 위험액 세부 산출방법"
-                      "(표준방법 세율·포지션 매핑)은 승인 사양 필요"),
+                      "시장+신용+운영 단순합, 서식 세부(시장 6·신용 12)와 운영위험액 "
+                      "제3-23조 산식은 구현, 포지션 단위 위험값 적용(시행세칙 별표 5)은 "
+                      "승인 사양 필요"),
     "SEC-NCR-004": _C("covered", "risk_lib.ncr.reconcile_prior_period",
                       "ops/64_ncr"),
     "SEC-OAI-001": _C("partial", "risk_lib.op_loss",

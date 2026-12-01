@@ -295,6 +295,16 @@ def test_render_embeds_a_parseable_payload(studio):
     assert all(r["materialised"] for r in d["catalog"])
 
 
+def test_ncr_screen_carries_the_disclosure_case(studio):
+    """공시 기반 순자본비율 사례는 실행과 무관하게 실리고 'NCR·건전성' 화면이 그린다.
+    payload 값은 ncr_disclosure 산출 그대로다 (화면은 다시 계산하지 않는다)."""
+    from risk_lib.ncr_disclosure import case_summaries
+    h = render(studio)
+    d = _runs(h)[_primary(h)]
+    assert d["ncr_cases"] == case_summaries()
+    assert "charts:root=>ncrCaseCharts(root)" in h
+
+
 def test_rendered_kpis_match_the_engine(studio):
     h = render(studio)
     d = _runs(h)[_primary(h)]

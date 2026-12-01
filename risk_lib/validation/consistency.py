@@ -1517,7 +1517,7 @@ def _check_ncr(ncr_result: Any, meta: dict | None,
     오류다.
     """
     from risk_lib import institutions as _inst
-    from risk_lib.ncr import prompt_action_grade
+    from risk_lib.ncr import prompt_action
     from risk_lib.references import NCR_MIN
     if ncr_result is None:
         _not_run(report, "ncr", "ncr_result is None")
@@ -1547,7 +1547,13 @@ def _check_ncr(ncr_result: Any, meta: dict | None,
     else:
         expected = ((noc.net_operating_capital - risk.total)
                     / ncr_result.required_capital)
-        grade = prompt_action_grade(ncr_result.ncr)
+        # 등급은 두 축(순자본비율·레버리지, 별표 10의2)으로 다시 낸다. 레버리지가
+        # 없으면 순자본비율 축만 본다.
+        lev = getattr(ncr_result, "leverage", None)
+        grade, _ = prompt_action(
+            ncr_result.ncr, lev.ratio if lev is not None else None,
+            consecutive_net_loss=bool(getattr(ncr_result, "consecutive_net_loss",
+                                              False)))
         problems = []
         if abs(ncr_result.ncr - expected) > 1e-9 * max(1.0, abs(expected)):
             problems.append(f"NCR {ncr_result.ncr:.6f} != 재계산 {expected:.6f}")
