@@ -172,6 +172,16 @@ NCR_RECALC_SCOPE: tuple[tuple[str, str, str], ...] = (
     ("ncr_leverage_ratio", "레버리지비율 (적기시정조치의 두 번째 축, 입력이 없으면 None)",
      "금융투자업규정 제3-26조 · 제3-27조 · 제3-28조 · 별표 10의2"),
 )
+# 익스포져 원장 기반 순자본비율 (risk_lib.ncr_exposure). 위험액을 공시 합계가 아니라
+# 원장 행 × 별표 5 위험값으로 새로 만들므로, 시장·신용·운영위험액도 headline 이다.
+NCRX_RECALC_SCOPE: tuple[tuple[str, str, str], ...] = NCR_RECALC_SCOPE + (
+    ("ncr_market_risk", "시장위험액 (익스포져 원장 행 × 별표 5 위험값, 외환은 통화 순포지션)",
+     "금융투자업규정 제3-15조 ~ 제3-21조, 시행세칙 별표 5 제1장"),
+    ("ncr_credit_risk", "신용위험액 (익스포져 원장 행 × 별표 5 거래상대방 위험값)",
+     "금융투자업규정 제3-22조, 시행세칙 별표 5 제2장"),
+    ("ncr_operational_risk", "운영위험액 (max(영업이익 기준, 법정최소자기자본 10%))",
+     "금융투자업규정 제3-23조"),
+)
 
 
 class IndependentValidationPending(Exception):
@@ -935,14 +945,19 @@ def build_request(result, portfolio: pd.DataFrame,
 def build_ncr_request(ncr_result, report, *, run_id: str, asof: str,
                       input_fingerprint: str, reproduce: list[str],
                       assumptions: list[str], artefacts: list[str] | None = None,
-                      requested_by: str = "리스크관리 팀에이전트"
+                      requested_by: str = "리스크관리 팀에이전트",
+                      scope: tuple[tuple[str, str, str], ...] | None = None,
+                      extra_values: dict[str, float] | None = None
                       ) -> ValidationRequest:
     """순자본비율 산출 한 회차의 독립검증 요청. 대상은 `NCR_RECALC_SCOPE` 다.
 
     `report` 는 그 산출의 자체검증(2선) ValidationReport 다. 집계는 항등식을 빼고
     세며, 규제 미달 표시가 붙은 항목 수를 `규제미달` 로 함께 넘긴다 (build_request
     와 같은 규칙). 난수가 없으므로 seed 는 0 이고, 입력 지문은 입력 파일의 sha256 이다.
+    `scope` 를 주면 그 재계산 대상을 쓰고(익스포져 기반은 `NCRX_RECALC_SCOPE`), 기본
+    다섯 값 밖의 headline 은 `extra_values` 로 준다.
     """
+    scope = NCR_RECALC_SCOPE if scope is None else scope
     lev = getattr(ncr_result, "leverage", None)
     head = {
         "ncr": float(ncr_result.ncr),
@@ -950,7 +965,11 @@ def build_ncr_request(ncr_result, report, *, run_id: str, asof: str,
         "ncr_total_risk": float(ncr_result.risk.total),
         "ncr_required_capital": float(ncr_result.required_capital),
         "ncr_leverage_ratio": float(lev.ratio) if lev is not None else None,
+        **{k: float(v) for k, v in (extra_values or {}).items()},
     }
+    missing = [k for k, _, _ in scope if k not in head]
+    if missing:
+        raise ValueError(f"재계산 대상 값이 없다: {missing}")
     summary = dict(report.controls_summary())
     n_block = sum(1 for c in report.checks if c.blocks_approval)
     if n_block:
@@ -962,7 +981,7 @@ def build_ncr_request(ncr_result, report, *, run_id: str, asof: str,
         requested_by=requested_by, requested_to=VALIDATION_TEAM,
         branch=VALIDATION_TEAM_BRANCH, reproduce=list(reproduce),
         recalc_targets=[{"key": k, "korean": ko, "value": head.get(k), "citation": cite}
-                        for k, ko, cite in NCR_RECALC_SCOPE],
+                        for k, ko, cite in scope],
         self_validation=summary,
         self_validation_failures=[c.name for c in report.checks if c.status == "FAIL"],
         self_validation_warnings=[{"check": c.name, "detail": str(c.detail)}

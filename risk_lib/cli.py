@@ -341,9 +341,21 @@ def _cmd_ui_studio(args: argparse.Namespace) -> int:
             result = run_pipeline(portfolio, seed=args.seed, asof=a)
             studios.append(build_studio(result, portfolio))
             print(f"  산출 {studios[-1].run_id} · 지문 {studios[-1].digest[:16]}")
+    # 외부공시 익스포져 원장으로 산출한 금융투자업자(NCR 체계) 기관을 함께 싣는다.
+    # 은행 파이프라인을 돌리지 않으며, 산출은 저장소 원장(risk_lib/data/ncr_exposure)
+    # 그대로다. 선택기에서 고를 수 있고, 빼려면 --no-ncr-cases 를 준다.
+    ncr_cases = ()
+    if not args.no_ncr_cases:
+        from risk_lib import ncr_exposure as _ncrx
+        ncr_cases = _ncrx.case_runs()
+        for c in ncr_cases:
+            a, b = _ncrx.validation_lines(c)
+            print(f"  NCR 기관 {c.run.ledger['institution_code']} {c.run.ledger['asof']} · "
+                  f"순자본비율 {c.run.result.ncr * 100:.2f}% · 2선 {a.split('  ')[-1].strip()} · "
+                  f"3선 {c.gate.status} ({c.request.request_id})")
     out = write_app(studios if len(studios) > 1 else studios[0], args.out,
                     lang=args.lang, primary_inst=args.default_inst, public=args.public,
-                    demo=_app.DEMO_SCREENS if args.demo else None)
+                    demo=_app.DEMO_SCREENS if args.demo else None, ncr_cases=ncr_cases)
     if args.lang == "en":
         from risk_lib.ui_studio import export_en as _ex
         left = sum(_ex.MISSES.values())
@@ -353,7 +365,9 @@ def _cmd_ui_studio(args: argparse.Namespace) -> int:
     s = sorted(studios, key=lambda x: x.asof)[-1]
     n_rows = sum(len(df) for df in s.tables.values())
     print(f"에이전틱 UI 작성 완료 — {out} ({os.path.getsize(out)/1024:.1f} KB)")
-    print(f"  기관 {len({s.institution_code for s in studios})}곳 · "
+    n_inst = len({s.institution_code for s in studios}
+                 | {c.run.ledger["institution_code"] for c in ncr_cases})
+    print(f"  기관 {n_inst}곳 · "
           f"기준일 {len({s.asof for s in studios})}종 · 테이블 {len(cat.ALL_TABLES)}장 · "
           f"행 {n_rows:,} (최신 기준) · 조회계획 "
           f"{len(s.sections['plans']) if s.sections else len(s.plans)}건")
@@ -719,6 +733,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="기준일 (YYYY-MM-DD, 콤마로 여러 개 — 전부 산출해 싣는다)")
     ui.add_argument("--from-db", default=None, metavar="RUN_ID[,RUN_ID]|all",
                     help="DB 에 적재된 실행을 그대로 싣는다 (재산출 없음)")
+    ui.add_argument("--no-ncr-cases", action="store_true",
+                    help="외부공시 익스포져 원장 기관(금융투자업자, NCR)을 싣지 않는다")
     ui.set_defaults(func=_cmd_ui_studio)
 
     db_i = sub.add_parser("db-init", help="PostgreSQL 스키마·원장 테이블 생성")
