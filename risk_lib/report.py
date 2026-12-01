@@ -310,6 +310,7 @@ def _sec_stress(lines: list[str], result: PipelineResult) -> None:
         add("")
     _sec_ai_incident(lines, result)
     _sec_agent_risk(lines, result)
+    _sec_financed_emissions(lines, result)
 
 
 def _sec_ai_incident(lines: list[str], result: PipelineResult) -> None:
@@ -406,6 +407,66 @@ def _sec_agent_risk(lines: list[str], result: PipelineResult) -> None:
         f"(규제 위험가중자산 {tot['rwa_regulatory'] / 1e8:,.0f}억은 바꾸지 않는다), "
         f"운영리스크 내부자본 가산 {addon.loc[ADDON_C, 'addon_capital'] / 1e8:,.1f}억 "
         "(사고 발생을 전제한 조건부 크기).")
+    add("")
+
+
+def _sec_financed_emissions(lines: list[str], result: PipelineResult) -> None:
+    """11-5. 금융배출량과 기후 공시 (risk_lib.climate_financed · risk_lib.climate_disclosure)."""
+    add = lines.append
+    fe = getattr(result, "financed_emissions", None)
+    add("### 11-5. 금융배출량과 기후 공시")
+    add("")
+    if fe is None or not len(fe.frames.get("clm_fe_summary", ())):
+        add("- 금융배출량 산출이 없다 (원장 clm_fe_* 결손).")
+        add("")
+        return
+    add("PCAF 기업대출 방법(Part A 제3판 5.2절)으로 낸 Scope 3 카테고리 15 금융배출량이다. "
+        "차주 재무와 배출 자료는 합성 참조 자료이고 자산회전율, 유통마진율, 귀속계수 상한은 "
+        "기관 승인 전의 설정값이다. 수치는 방법과 통제의 예시이며 기관의 추정치로 쓰지 "
+        "않는다 (설정 수치 clm_fe_param).")
+    add("")
+    fmt = {"tCO2e": "{:,.0f}", "점": "{:.2f}", "ratio": "{:.1%}", "tCO2e/십억원": "{:,.1f}"}
+    summ = fe.frames["clm_fe_summary"].set_index("metric_id")
+    rows = []
+    for k in ("FE_S1", "FE_S2", "FE_S12", "FE_S3", "DQ_S12", "DQ_S3", "COV_IN_SCOPE",
+              "COV_TOTAL", "INTENSITY_S12"):
+        v, unit = summ.at[k, "value"], summ.at[k, "unit"]
+        rows.append([summ.at[k, "metric_name"], "-" if v != v else fmt[unit].format(v),
+                     "" if unit == "ratio" else unit])
+    lines.extend(_md_table(["지표", "값", "단위"], ["l", "r", "l"], rows))
+    add("")
+    exc = fe.frames["clm_fe_exception"]
+    by = exc["exception_name"].value_counts()
+    out = exc[~exc["included"].astype(bool)]
+    add(f"- 예외 {len(exc)}건이 처리 규칙과 함께 원장에 있다 "
+        f"({', '.join(f'{n} {c}건' for n, c in by.items())}). 산출에서 뺀 차주 "
+        f"{out['obligor_id'].nunique()}명, 잔액 {out['balance'].sum() / 1e8:,.0f}억.")
+    from risk_lib.climate_financed import DIM_ASSET, STATUS_UNMEASURED
+    bd = fe.frames["clm_fe_breakdown"]
+    un = bd[(bd["dimension"] == DIM_ASSET) & (bd["status"] == STATUS_UNMEASURED)]
+    if len(un):
+        add(f"- 기업대출 외 자산군 {len(un)}개(잔액 {un['balance'].sum() / 1e8:,.0f}억)는 산정 "
+            "방법을 구현하지 않아 미산출이며 0 으로 적지 않는다. Scope 3 은 Scope 1+2 와 "
+            "합산하지 않는다.")
+    sn = fe.frames["clm_fe_sensitivity"].set_index("scenario_id")
+    lo, hi = sn["chg_s3"].idxmin(), sn["chg_s3"].idxmax()
+    add(f"- 가정 하나를 바꾼 민감도 {len(sn) - 1}종: Scope 3 변화율 "
+        f"{sn.at[lo, 'chg_s3']:+.1%}({sn.at[lo, 'scenario_name']})~"
+        f"{sn.at[hi, 'chg_s3']:+.1%}({sn.at[hi, 'scenario_name']}), Scope 1+2 변화율 "
+        f"{sn['chg_s12'].min():+.2%}~{sn['chg_s12'].max():+.2%}.")
+    cdr = getattr(result, "climate_disclosure", None)
+    if cdr is not None:
+        ap = cdr.frames["disc_climate_applicability"]
+        coh = ap[ap["is_cohort"].astype(bool)]
+        r = coh.iloc[0] if len(coh) else ap.iloc[0]
+        where = f"{int(r['phase'])}단계 해당, " if len(coh) else ""
+        add(f"- 기후 공시 적용 판정: {where}'{r['determination']}' (규모 근거 "
+            f"'{r['size_basis']}', {r['legal_status']}). 대상 여부의 확정은 사람이 한다.")
+        from risk_lib.climate_disclosure import FACT_PILOT, FACT_STATUS
+        st = cdr.frames["disc_climate_fact"]["status"].value_counts()
+        rest = [f"{s} {int(st[s])}개" for s in FACT_STATUS if s != FACT_PILOT and s in st]
+        add(f"- 공시 요구 항목 {int(st.sum())}개 중 시범 산출 {int(st.get(FACT_PILOT, 0))}개, "
+            f"미완 {', '.join(rest) or '없음'}.")
     add("")
 
 

@@ -1,5 +1,6 @@
-/* screens/stress.js: 위기상황·ICAAP 7화면 */
-/* (위기상황 · 거시지표 모니터링 · 시나리오 설정 · 역스트레스 · ICAAP 인벤토리 · 경영조치·제출 · AI 사고 스트레스) */
+/* screens/stress.js: 위기상황·ICAAP 8화면 */
+/* (위기상황 · 거시지표 모니터링 · 시나리오 설정 · 역스트레스 · ICAAP 인벤토리 · 경영조치·제출 · AI 사고 스트레스 · */
+/*  금융배출량·기후 공시) */
 /* 규칙 (설계 사양 2.8·5·6장, 수용기준 A7·A8·A12·A21): */
 /* - 총계는 프레임 total 과 x_ 서버 객체에서 읽는다. 화면이 센 행수를 총계로 찍지 않는다. */
 /* - 색은 NG.tone(원장 어휘, 값) 하나로만 정한다. x_severity 에 어휘가 없는 값 */
@@ -363,6 +364,36 @@ function aiStress(root,c){
     tcard(c,'st_ai_param'),tcard(c,'st_ai_path'));
   }
 
+/* ══════════════ 금융배출량·기후 공시 ═══════════════════════════════ */
+/* 지표·범주·상태·시나리오 이름은 원장 값이다. 구분 축 이름은 조회 키로만 쓴다. */
+/* 재계산 대상의 서식은 대상 이름으로 가른다: 포함 비율, 품질 점수, 그 밖은 tCO2e 다. */
+/* 차주 단위 원장은 표본일 수 있어 집계하지 않고 표로만 싣는다. */
+const FE_IND='세부 업종';
+function financed(root,c){
+  const bd=G(c,'clm_fe_breakdown'),sn=G(c,'clm_fe_sensitivity');
+  if(!bd||!sn){ap(root,NO(T('연결 원장 없음'),'warn'));return}
+  LEAD(root,'기업대출 차주의 온실가스 배출 가운데 은행 몫을 귀속계수로 나눠 받은 시범 산출이다. 차주 재무와 배출 자료는 합성이고 업종 계수는 미국 공표 계수이며, 설정값은 기관 승인 전이다.');
+  const tg=tgt(c,(x,r)=>x==null?'-':r.target==='financed_coverage'?fmt.pct(x,1):
+    r.target==='financed_dq_s12'?x.toFixed(2):fmt.int(x)+' tCO2e');
+  if(tg)ap(root,tg);
+  ap(root,NO(T('차주 재무와 배출 자료는 합성이고 설정값은 기관 승인 전이다.'),'synthetic'));
+  const bi=IX(bd),si=IX(sn);
+  if(bd.shown===bd.total){
+    const ind=bd.rows.filter(r=>r[bi.dimension]===FE_IND&&r[bi.financed_s12]!=null)
+      .sort((a,b)=>b[bi.financed_s12]-a[bi.financed_s12]);
+    ap(root,CH.bars(ind.map(r=>({label:r[bi.category_name],value:r[bi.financed_s12]})),
+      {title:T('세부 업종별 금융배출량 Scope 1+2 (tCO2e)'),fmt:x=>fmt.int(x),src:bd}))}
+  const sr=sn.rows.filter(r=>r[si.scenario_id]!=='BASE');
+  ap(root,CH.heat(sr.map(r=>[r[si.chg_s12],r[si.chg_s3]]),sr.map(r=>r[si.scenario_name]),
+    ['Scope 1+2','Scope 3'],{title:T('민감도: 기준 대비 변화율'),fmt:x=>fmt.pct(x,1),src:sn}));
+  ['clm_fe_summary','clm_fe_breakdown','clm_fe_sensitivity','clm_fe_exception','clm_fe_borrower_result',
+   'clm_fe_borrower_input','clm_fe_emission_input','clm_fe_sector_map','clm_fe_sector_factor',
+   'clm_fe_param'].forEach(n=>ap(root,tcard(c,n)));
+  const d=SQ('기후 공시');ap(root,d);
+  ['disc_climate_applicability','disc_climate_fact','disc_climate_calendar',
+   'disc_climate_jurisdiction'].forEach(n=>ap(d,tcard(c,n)));
+  }
+
 NG.screen('stress',{group:GRP,sub:null,title:'위기상황',build:stressMain});
 NG.screen('macro',{group:GRP,sub:SUB,title:'거시지표 모니터링',build:macroMon});
 NG.screen('scenario',{group:GRP,sub:SUB,title:'시나리오 설정',build:scenarioSet});
@@ -370,4 +401,5 @@ NG.screen('reverse-stress',{group:GRP,sub:SUB,title:'역스트레스',build:reve
 NG.screen('icaap',{group:GRP,sub:SUB,title:'ICAAP 인벤토리',build:icaap});
 NG.screen('actions',{group:GRP,sub:SUB,title:'경영조치·제출',build:actions});
 NG.screen('ai-stress',{group:GRP,sub:SUB,title:'AI 사고 스트레스',build:aiStress});
+NG.screen('financed-emissions',{group:GRP,sub:SUB,title:'금융배출량·기후 공시',build:financed});
 })();

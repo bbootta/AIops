@@ -21,7 +21,7 @@ Reports (표현 계층)      html_report(빌드 오케스트레이터), report_c
                         page_registry
   ↓
 Canonical data model    datamodel/ (spec·catalog·decompose·materialize·
-                        materialize_detail·materialize_ledgers): 298 테이블 / 3197 컬럼
+                        materialize_detail·materialize_ledgers): 312 테이블 / 3359 컬럼
   ↓
 Orchestration           pipeline.run_pipeline → PipelineResult
   ↓
@@ -86,7 +86,7 @@ out/
 
 ## 정규 데이터모델 (datamodel/)
 
-`catalog.ALL_TABLES`가 단일 소스다: 테이블 298장 / 컬럼 3197개. 각 컬럼은 타입·
+`catalog.ALL_TABLES`가 단일 소스다: 테이블 312장 / 컬럼 3359개. 각 컬럼은 타입·
 단위·허용값·범위·규정 근거를 스펙으로 선언하고, DDL·검증·DQ 규칙이 모두 여기서
 파생된다.
 
@@ -121,13 +121,13 @@ out/
 라벨 사본을 들고 있었고, 헤드라인 사다리가 [별표 9-1] <표2>의 19구간으로 바뀐
 뒤 그 사본이 낡아 정상 산출이 도메인 위반으로 잡혔다.
 
-### R15 신규 요건 원장 (`catalog.NEW_LEDGER_TABLES`, 167장)
+### R15 신규 요건 원장 (`catalog.NEW_LEDGER_TABLES`, 181장)
 
 거시 마스터·한도 정의·[별표 9-1] 국내 고유 요건·제22항 공시서식·LGD/CCF
 실측검증·내부등급법 추정·신용평가시스템·CRM 담보배분·거액익스포져·고객행동모형·
 ICAAP 리스크 인벤토리·조달·증거금·상품·RCSA·시장데이터 피드·PMA·경영조치·
 변경통제·가격통제·모형 생애주기·RBAC·감사체인·보존·통합실행·마감·외부연계·
-AI 추적·Agent 위험도 등급. 산출 경로는 세 갈래다.
+AI 추적·Agent 위험도 등급·금융배출량과 기후 공시. 산출 경로는 세 갈래다.
 
 1. `pipeline._stage_ledgers` — 거시 마스터 → 한도 정의 → [별표 9-1] 국내
    금리리스크 → LGD·CCF 실측검증 → 나머지 신규 요건. `PipelineResult.
@@ -207,6 +207,49 @@ st_ai_impact → aig_contagion → aig_internal_addon      aig_tier_backcheck
 3선 재계산 대상은 고 등급 비중, 위험가중 한도 사용률, 내부 위험가중 가산,
 운영리스크 내부자본 가산 네 가지다. 화면은 `Agent 위험도 등급`·`Agent 위험 관리`·
 `실행 통제 연계` 세 장이다.
+
+#### 금융배출량과 기후 공시 (원장 14장)
+
+Scope 3 카테고리 15 금융배출량을 PCAF 기업대출 방법(Part A 제3판 5.2절)으로 내고,
+그 결과를 국내 기후 공시의 적용 판정과 공시 요구 항목에 잇는다. 엔진은 둘이다.
+`climate_financed.py` 가 업종 계수·귀속·산출·민감도를, `climate_disclosure.py` 가
+제도 일정·적용 판정·공시 사실값을 든다. 파이프라인 12g 단계는 포트폴리오의 잔액·
+부문·부채비율을 읽기만 하며 위험가중자산·자본·충당금 산출에 들어가지 않는다.
+
+```
+clm_fe_param · clm_fe_sector_factor (USEEIO v2.6.0, 20개 부문) · clm_fe_sector_map
+clm_fe_borrower_input · clm_fe_emission_input (합성 참조 자료)
+  → clm_fe_borrower_result → clm_fe_exception · clm_fe_summary · clm_fe_breakdown
+  → clm_fe_sensitivity (기준 외 6종)
+clm_fe_summary → disc_climate_fact
+disc_climate_calendar · disc_climate_jurisdiction · disc_climate_applicability
+```
+
+- **산식.** 금융배출량 = Σ 귀속계수 × 차주 배출량. 귀속계수 = 대출잔액 /
+  (max(자기자본, 0) + 부채), 상장사는 EVIC 가 분모다. 분모를 모르면 총자산, 그것도
+  없으면 잔액 × 자산회전율 × 업종 계수(3c)로 추정한다. 차주 배출량은 보고값(1a·1b),
+  활동자료(2a·2b), 매출 × 업종 계수(3a) 순으로 품질이 높은 자료를 쓴다. Scope 3 은
+  Scope 1+2 와 합산하지 않는다.
+- **계수와 환산.** 업종 계수는 USEEIO v2.6.0 의 직접 배출(D)과 총 배출(N)을
+  Scope 1·2·3 상류로 나눈 값이고, 공표 구매자가격 계수와 6e-4 안에서 대사된다.
+  원화는 국내 생산자물가로 계수 기준연도 가격으로 낮춘 뒤 그 연도 평균 환율로
+  환산한다.
+- **예외.** 음수 자기자본, 분모 대체, 귀속계수 상한 초과, 재무자료 없음, 업종 매핑
+  없음, 회전율 없음을 처리 규칙과 함께 `clm_fe_exception` 에 남긴다. 상한 1 은 PCAF
+  에 근거 규정이 없는 통제 가정이라 상한 전 값을 함께 둔다.
+- **수치의 지위.** 차주 재무·세부 업종·보고 배출량·활동자료는 합성 참조 자료이고
+  자산회전율·유통마진율·경유와 클링커 배출계수·귀속계수 상한은 기관 승인 전
+  설정값이다 (`clm_fe_param` 의 설정 상태). 기업대출 외 자산군은 미산출로 적고 0 으로
+  채우지 않는다.
+- **공시.** 적용 판정은 금융위원회 최종안(2026-07-08)의 단계 기준에 기관 규모를 대어
+  보며 자본시장법 개정이 전제다. 규모는 대출잔액 합계 대용값이고 상장 여부가
+  미설정이라 판정은 보류로 나온다. 공시 사실값은 요구 항목마다 원천 원장과 키를 든다.
+
+자체검증 `financed_*` 8종과 `disclosure_*` 3종이 계수 대사·가격 기준·입력 원장만으로
+다시 낸 결과·귀속계수 범위·포함 비율 대사·예외 기록·설정 승인 상태·합성 입력·공시
+사실값 원천·적용 일정·근거 확인일을 본다. 3선 재계산 대상은 금융배출량 Scope 1+2,
+Scope 3, 가중 데이터 품질 점수 Scope 1+2, 산출 포함 비율 네 가지다. 화면은
+`금융배출량`·`기후 공시` 두 장이다.
 
 **등재하지 않은 신규 스펙 8장.** [별표 9-1] 2014년 판(금리 EaR·VaR)의 산출
 원장 6장은 2019.11.29 개정으로 폐지된 체계이므로 실체화하지 않는다. 제11항
@@ -337,7 +380,7 @@ st_ai_impact → aig_contagion → aig_internal_addon      aig_tier_backcheck
 
 ```
 db/config.py   RYNTA_PG_DSN · RYNTA_PG_SCHEMA. 연결 문자열은 코드에 없다.
-db/schema.py   catalog.ALL_TABLES(298) + 기관 축 원장 5장 → 테이블. 스펙이 곧 물리 스키마.
+db/schema.py   catalog.ALL_TABLES(312) + 기관 축 원장 5장 → 테이블. 스펙이 곧 물리 스키마.
 db/store.py    store_run(studio, portfolio): 한 트랜잭션에 원장 전량(COPY)·입력 포트폴리오·
                한도 프레임·화면 부문 JSON·독립검증 요청·프레임 명세·등록부.
 db/load.py     load_studio(run_id) 화면용 (재산출 없음) · result_from_db(run_id) 배치용 (재산출).

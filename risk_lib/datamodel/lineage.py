@@ -63,6 +63,7 @@ DOMAIN_BLOCK: dict[str, str] = {
     "PRD-OPR": "운영",
     "PRD-ALM": "ALM",
     "PRD-ST": "위기상황", "PRD-CAP": "위기상황", "PRD-ICP": "위기상황",
+    "PRD-CLR": "위기상황",
     "PRD-REG": "규제서식", "PRD-PRU": "규제서식",
     "PRD-VAL": "거버넌스·통제", "PRD-AIG": "거버넌스·통제",
     "PRD-UIX": "거버넌스·통제", "PRD-LIMIT": "거버넌스·통제",

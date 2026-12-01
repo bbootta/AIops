@@ -85,7 +85,8 @@ _DOMAINS = (
     ("MKT", "시장·평가", ("mkt_", "ccr_", "int_")),
     ("OPR", "운영리스크", ("opr_",)),
     ("ALM", "자산부채·유동성", ("alm_", "liq_")),
-    ("STR", "위기상황분석", ("st_",)),
+    # clm_(금융배출량)과 disc_climate_(기후 공시)는 기후리스크 원장이라 이 도메인에 둔다.
+    ("STR", "위기상황분석", ("st_", "clm_", "disc_climate_")),
     ("VAL", "검증·거버넌스", ("val_", "gov_", "chg_", "aig_", "agent_", "ui_")),
     ("REG", "감독보고", ("form_", "fss_", "pru_", "reg_")),
 )

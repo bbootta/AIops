@@ -1,0 +1,255 @@
+{
+ "sources": [
+  {
+   "title": "USEEIO v2.6.0-phoebe-23 model files",
+   "url": "https://zenodo.org/records/17457336",
+   "published": "2025-10-28",
+   "licence": "CC BY 4.0",
+   "creators": "as listed on the record page",
+   "used_for": "n_total, d_direct, a_elec, rho, phi"
+  },
+  {
+   "title": "Supply Chain Greenhouse Gas Emission Factors v1.4.0",
+   "url": "https://doi.org/10.5281/zenodo.17202747",
+   "published": "2025-10-14",
+   "licence": "CC BY 4.0",
+   "creators": "Ingwersen, Young",
+   "used_for": "published_purchaser"
+  }
+ ],
+ "changes": "20 commodity sectors extracted on 2026-11-30. Values are unchanged. rho and phi are the 2024 columns. The Scope split is computed in risk_lib.climate_financed, not stored here.",
+ "electricity_sector": "221100",
+ "base_price_year": 2017,
+ "factor_price_year": 2024,
+ "currency": "USD",
+ "fields": {
+  "n_total": "총 배출계수 N (kgCO2e / 2017년 달러, 생산자가격): 직접 배출과 공급망 상류 배출의 합",
+  "d_direct": "직접 배출계수 D (kgCO2e / 2017년 달러, 생산자가격)",
+  "a_elec": "산출 1달러당 전력 부문 투입액 (달러)",
+  "rho": "가격 연도 보정 비율: 2017년 달러 기준 계수를 2024년 달러 기준으로 바꾸는 비율",
+  "phi": "생산자가격 비율: 구매자가격 중 생산자가격의 비중 (2024년)",
+  "published_purchaser": "공표 계수 (kgCO2e / 2024년 달러, 구매자가격). 전력 부문은 공표 목록에 없다"
+ },
+ "values": [
+  {
+   "useeio_code": "327310",
+   "naics_2017": "327310",
+   "name": "Cement",
+   "n_total": 6.225844435701189,
+   "d_direct": 5.653898303297678,
+   "a_elec": 0.08312432959756819,
+   "rho": 0.6980851765816835,
+   "phi": 0.6150995715056844,
+   "published_purchaser": 2.673
+  },
+  {
+   "useeio_code": "331110",
+   "naics_2017": "331110",
+   "name": "Primary iron, steel, and ferroalloy products",
+   "n_total": 1.474562995940074,
+   "d_direct": 0.8750335570128361,
+   "a_elec": 0.02263466367681208,
+   "rho": 0.7961376175577606,
+   "phi": 0.8352066730765326,
+   "published_purchaser": 0.98
+  },
+  {
+   "useeio_code": "325110",
+   "naics_2017": "325110",
+   "name": "Petrochemicals",
+   "n_total": 1.72306780248122,
+   "d_direct": 0.9669443475355419,
+   "a_elec": 0.009500453840142805,
+   "rho": 0.787979980055224,
+   "phi": 0.7916183954302194,
+   "published_purchaser": 1.075
+  },
+  {
+   "useeio_code": "334413",
+   "naics_2017": "334413",
+   "name": "Semiconductors",
+   "n_total": 0.2072026997676101,
+   "d_direct": 0.075413255822067,
+   "a_elec": 0.01833758688092863,
+   "rho": 1.055347017002567,
+   "phi": 0.842249243576565,
+   "published_purchaser": 0.184
+  },
+  {
+   "useeio_code": "336390",
+   "naics_2017": "336390",
+   "name": "Other vehicle parts",
+   "n_total": 0.3637558431650708,
+   "d_direct": 0.01158053329891964,
+   "a_elec": 0.006233392886962881,
+   "rho": 0.8282545970892611,
+   "phi": 0.7419760708771074,
+   "published_purchaser": 0.224
+  },
+  {
+   "useeio_code": "484000",
+   "naics_2017": "484121",
+   "name": "Truck transport",
+   "n_total": 1.05304222880244,
+   "d_direct": 0.8322764547070971,
+   "a_elec": 0.009882597034632273,
+   "rho": 0.7278392975565772,
+   "phi": 1.0,
+   "published_purchaser": 0.766
+  },
+  {
+   "useeio_code": "511200",
+   "naics_2017": "511210",
+   "name": "Software",
+   "n_total": 0.04781528844588063,
+   "d_direct": 0.0006953005548074165,
+   "a_elec": 0.002352982389011938,
+   "rho": 1.030992239361015,
+   "phi": 0.6655037331361042,
+   "published_purchaser": 0.033
+  },
+  {
+   "useeio_code": "722110",
+   "naics_2017": "722511",
+   "name": "Full-service restaurants",
+   "n_total": 0.2276243550830566,
+   "d_direct": 0.01201391754876193,
+   "a_elec": 0.01824404124914996,
+   "rho": 0.7391805680458711,
+   "phi": 1.0,
+   "published_purchaser": 0.168
+  },
+  {
+   "useeio_code": "233412",
+   "naics_2017": "236116",
+   "name": "Multifamily homes",
+   "n_total": 0.2629318673602771,
+   "d_direct": 0.05685344225375351,
+   "a_elec": 0.00589021445939822,
+   "rho": 0.7431646511247038,
+   "phi": 1.0,
+   "published_purchaser": 0.195
+  },
+  {
+   "useeio_code": "483000",
+   "naics_2017": "483111",
+   "name": "Water transport (boats, ships, ferries)",
+   "n_total": 0.7926498605249197,
+   "d_direct": 0.5782572092402883,
+   "a_elec": 0.001912406573053028,
+   "rho": 0.7359631532501655,
+   "phi": 1.0,
+   "published_purchaser": 0.583
+  },
+  {
+   "useeio_code": "326190",
+   "naics_2017": "326199",
+   "name": "Other plastic products",
+   "n_total": 0.6349776453756547,
+   "d_direct": 0.03367357367892903,
+   "a_elec": 0.01945511063530986,
+   "rho": 0.7427780047073169,
+   "phi": 0.649689256269209,
+   "published_purchaser": 0.306
+  },
+  {
+   "useeio_code": "221100",
+   "naics_2017": "221112",
+   "name": "Electricity",
+   "n_total": 3.208221800934175,
+   "d_direct": 2.940393374534763,
+   "a_elec": 0.02438768998580328,
+   "rho": 0.8174690351649664,
+   "phi": 1.0,
+   "published_purchaser": null
+  },
+  {
+   "useeio_code": "31161A",
+   "naics_2017": "311612",
+   "name": "Packaged meat (except poultry)",
+   "n_total": 2.087685054520743,
+   "d_direct": 0.05803097854046316,
+   "a_elec": 0.005117624904063429,
+   "rho": 0.7201649655111398,
+   "phi": 0.60391941555003,
+   "published_purchaser": 0.908
+  },
+  {
+   "useeio_code": "423A00",
+   "naics_2017": "423510",
+   "name": "Other durable goods merchant wholesalers",
+   "n_total": 0.1512826631772551,
+   "d_direct": 0.01287509938759087,
+   "a_elec": 0.009100538526574728,
+   "rho": 0.7113472380943043,
+   "phi": 1.0,
+   "published_purchaser": 0.108
+  },
+  {
+   "useeio_code": "445000",
+   "naics_2017": "445110",
+   "name": "Food and beverage stores",
+   "n_total": 0.2202334736781334,
+   "d_direct": 0.005249444027505424,
+   "a_elec": 0.03660432127066313,
+   "rho": 0.7181996578413484,
+   "phi": 1.0,
+   "published_purchaser": 0.158
+  },
+  {
+   "useeio_code": "541512",
+   "naics_2017": "541512",
+   "name": "Computer systems design",
+   "n_total": 0.08158071801094978,
+   "d_direct": 0.008045877280743645,
+   "a_elec": 0.001120579877536092,
+   "rho": 1.100342740486831,
+   "phi": 1.0,
+   "published_purchaser": 0.09
+  },
+  {
+   "useeio_code": "531ORE",
+   "naics_2017": "531120",
+   "name": "Other real estate",
+   "n_total": 0.2740997761832855,
+   "d_direct": 0.01502106486714462,
+   "a_elec": 0.02804121006990155,
+   "rho": 0.8285448890991554,
+   "phi": 1.0,
+   "published_purchaser": 0.227
+  },
+  {
+   "useeio_code": "324110",
+   "naics_2017": "324110",
+   "name": "Gasoline, fuels, and by-products of petroleum refining",
+   "n_total": 1.011066983689313,
+   "d_direct": 0.3277751839081863,
+   "a_elec": 0.00812691921009493,
+   "rho": 0.7082395185146608,
+   "phi": 0.5294186362527045,
+   "published_purchaser": 0.379
+  },
+  {
+   "useeio_code": "332710",
+   "naics_2017": "332710",
+   "name": "Machine shops",
+   "n_total": 0.3119515347429322,
+   "d_direct": 0.0357521380789089,
+   "a_elec": 0.01261896197970346,
+   "rho": 0.8062414043520726,
+   "phi": 0.9559632164629542,
+   "published_purchaser": 0.24
+  },
+  {
+   "useeio_code": "493000",
+   "naics_2017": "493110",
+   "name": "Warehousing",
+   "n_total": 0.3160642739815926,
+   "d_direct": 0.1079682714420245,
+   "a_elec": 0.01707157309060306,
+   "rho": 0.698120222612821,
+   "phi": 1.0,
+   "published_purchaser": 0.221
+  }
+ ]
+}

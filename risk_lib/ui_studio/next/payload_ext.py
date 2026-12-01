@@ -38,7 +38,7 @@ NON_CATALOG_TABLES = frozenset(_app._INST_TABLES) | {"limits_full", "req_trace"}
 
 # sec11.md 의 기존 nav 리프 수. 흡수 라벨이 이 수와 다르면 화면이 사라졌거나
 # 두 번 흡수된 것이다.
-LEGACY_LABEL_COUNT = 96
+LEGACY_LABEL_COUNT = 98
 
 _ID_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 
@@ -203,6 +203,17 @@ _FIGURES: dict[str, tuple] = {
         {"addon_kind": _agent.ADDON_C}, "addon_capital",
         ("agent_contagion_traces_to_stress", "agent_addon_separation"),
         "agent_op_internal_capital_addon", "agent-risk"),
+    "financed.emissions_s12": ("clm_fe_summary", {"metric_id": "FE_S12"}, "value",
+        ("financed_recompute_matches", "financed_factor_reconciles"),
+        "financed_emissions_s12", "financed-emissions"),
+    "financed.emissions_s3": ("clm_fe_summary", {"metric_id": "FE_S3"}, "value",
+        ("financed_recompute_matches", "financed_price_basis_consistent"),
+        "financed_emissions_s3", "financed-emissions"),
+    "financed.dq_s12": ("clm_fe_summary", {"metric_id": "DQ_S12"}, "value",
+        ("financed_recompute_matches", "financed_inputs_synthetic"),
+        "financed_dq_s12", "financed-emissions"),
+    "financed.coverage": ("clm_fe_summary", {"metric_id": "COV_TOTAL"}, "value",
+        ("financed_coverage_reconciles",), "financed_coverage", "financed-emissions"),
     "val_check.summary": ("val_check", _A, "status", (), None, "validation"),
     "reg_form_check.summary": ("reg_form_check", {}, "status", (), None, "reg-forms"),
     "raf.worst": ("val_audit_ledger", {"figure_id": "raf.worst"}, "value", (), None,

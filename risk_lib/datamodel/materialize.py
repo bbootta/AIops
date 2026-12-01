@@ -542,6 +542,7 @@ _MATERIALIZERS = {
     # 걸러낸다. 제품이 여기 없으면 "엔진 없는 제품"으로 잡힌다.
     "PRD-ICP": _materialize_new_ledgers,
     "PRD-LIMIT": _materialize_new_ledgers,
+    "PRD-CLR": _materialize_new_ledgers,
 }
 
 

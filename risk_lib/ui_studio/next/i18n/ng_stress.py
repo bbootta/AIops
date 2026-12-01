@@ -1,7 +1,7 @@
 """위기상황·ICAAP 그룹(screens/stress.js) 카탈로그 (설계 사양 2.8장).
 
 위기상황·거시지표 모니터링·시나리오 설정·역스트레스·ICAAP 인벤토리·
-경영조치·제출·AI 사고 스트레스 일곱 화면이 저자로서 새로 쓴 한국어 문자열만 여기 있다.
+경영조치·제출·AI 사고 스트레스·금융배출량·기후 공시 여덟 화면이 저자로서 새로 쓴 한국어 문자열만 여기 있다.
 기존 카탈로그(i18n.py)와 셸 어휘(ng_frag·ng_gate·ng_shell), 다른 화면
 모듈이 이미 가진 문구는 다시 적지 않고 그대로 쓴다.
 
@@ -100,4 +100,8 @@ _t("ng_stress",
 
    # AI 사고 스트레스
    '시나리오 × 심도 최대 CET1비율 하락 (bp)||Maximum CET1 ratio decline by scenario and severity (bp)',
+
+   # 금융배출량·기후 공시
+   '차주 재무와 배출 자료는 합성이고 설정값은 기관 승인 전이다.'
+   '||Obligor financials and emissions data are synthetic, and the settings are not yet approved by the institution.',
    into=MESSAGES)

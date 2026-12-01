@@ -151,18 +151,22 @@ def test_new_screens_are_registered_in_menu_and_tab_list():
         assert f"'{lab}'" in nav, f"{lab} 이 메뉴 트리에 없다"
 
 
+CLIMATE_NAV = ("['기후리스크',['기후 개요','전환위험','물리적 위험','기후 자본 경로',"
+               "'금융배출량','기후 공시']]")
+
+
 def test_climate_screens_sit_under_the_climate_group():
-    """기후리스크 그룹의 리프 넷이 화면 목록에도 있다."""
+    """기후리스크 그룹의 리프 여섯이 화면 목록에도 있다."""
     detail = _JS[_JS.index("const DETAIL_SCREENS=["):_JS.index("const NAVGROUPS=[")]
     nav = _JS[_JS.index("const NAVGROUPS=["):_JS.index("const TABS=[")]
-    assert "['기후리스크',['기후 개요','전환위험','물리적 위험','기후 자본 경로']]" in nav
-    for lab in ("기후 개요", "전환위험", "물리적 위험", "기후 자본 경로"):
+    assert CLIMATE_NAV in nav
+    for lab in ("기후 개요", "전환위험", "물리적 위험", "기후 자본 경로", "금융배출량", "기후 공시"):
         assert f"['{lab}','CLR · " in detail, f"{lab} 이 화면 목록에 없다"
 
 
 def test_climate_group_is_top_level_and_other_risks_group_is_gone():
     nav = _JS[_JS.index("const NAVGROUPS=["):_JS.index("const TABS=[")]
-    assert "['기후리스크',['기후 개요','전환위험','물리적 위험','기후 자본 경로']]" in nav
+    assert CLIMATE_NAV in nav
     assert "기타리스크" not in nav
 
 
