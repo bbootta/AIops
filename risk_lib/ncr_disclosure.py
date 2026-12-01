@@ -1,8 +1,9 @@
 """공시 수치로 금융투자업자의 순자본비율을 산출하고 공시값과 대사한다 (RYNTA PRD-NCR).
 
 입력은 JSON 한 파일이다(스키마 `heimdall.ncr_disclosure/1`, 형식은 `load_input`).
-실기관 공시 수치와 기관 식별 정보는 저장소 밖에 둔다. 저장소에는 엔진과 형식만
-있고, 테스트는 합성 수치만 쓴다.
+실기관의 실명과 출처 문서는 저장소 밖에 둔다. 저장소에는 익명 표기한 공시 사례
+(`risk_lib/data/ncr_disclosure/`, 기관명 예: KK증권사)만 두고, 단위 테스트는 합성
+수치를 쓴다.
 
     load_input(path)              입력 형식 검증
     compute(inp)                  엔진 산출 (risk_lib.ncr, 결정론)
@@ -11,6 +12,7 @@
     self_validation(...)          자체검증(2선)
     independent.build_ncr_request 상시 독립검증(3선) 요청
     render_page(...)              64번 화면과 같은 본문의 단독 HTML
+    case_runs()                   저장소에 둔 공시 사례의 산출 (64번 화면·스튜디오가 쓴다)
 
     python -m risk_lib.ncr_disclosure --input A.json [--prior B.json] --out DIR
 
@@ -22,8 +24,10 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +39,8 @@ from risk_lib.ncr import (
 )
 
 SCHEMA = "heimdall.ncr_disclosure/1"
+CASE_DIR = Path(__file__).parent / "data" / "ncr_disclosure"   # 저장소에 둔 공시 사례
+_REPO_ROOT = Path(__file__).resolve().parents[1]
 AMOUNT_TOL = 0.5                      # 공시 금액은 원 단위 정수다
 DEFAULT_METHODS = {"시장위험액": "표준방법 (공시 서식 금액)",
                    "신용위험액": "표준방법 (공시 서식 금액)",
@@ -314,9 +320,20 @@ class DisclosureRun:
     gate: object = None
 
 
+def _shown_path(path: str | Path) -> str:
+    """재현 명령에 적는 경로. 저장소 안 파일은 저장소 기준 경로, 밖이면 파일명만."""
+    p = Path(path).resolve()
+    try:
+        return p.relative_to(_REPO_ROOT).as_posix()
+    except ValueError:
+        return p.name
+
+
 def run(input_path: str | Path, *, prior_path: str | Path | None = None,
         out_dir: str | Path | None = None) -> DisclosureRun:
-    """입력 파일에서 산출·대사·2선까지 돌리고, out_dir 을 주면 3선 요청과 산출물을 쓴다."""
+    """입력 파일에서 산출·대사·2선과 3선 요청까지 만든다. out_dir 을 주면 요청과
+    산출물을 거기 쓰고 게이트도 거기서 본다. 주지 않으면 아무것도 쓰지 않고 게이트는
+    저장소의 요청 폴더(`independent.DEFAULT_DIR`)에서 본다."""
     from risk_lib.validation import independent as iv
     inp = load_input(input_path)
     n = compute(inp)
@@ -331,15 +348,11 @@ def run(input_path: str | Path, *, prior_path: str | Path | None = None,
         prior_recon = reconcile_to_disclosure(prior, pinp.get("disclosed", {}),
                                               pinp.get("disclosed_notes"))
     out = DisclosureRun(inp, n, recon, xcheck, report, prior, prior_recon)
-    if out_dir is None:
-        return out
 
-    d = Path(out_dir)
-    d.mkdir(parents=True, exist_ok=True)
     stem = f"{inp['institution_code']}_{inp['asof']}"
     run_id = f"RUN-{inp['asof'].replace('-', '')}-NCR-{inp['institution_code']}"
-    reproduce = [f"python -m risk_lib.ncr_disclosure --input {Path(input_path).name}"
-                 + (f" --prior {Path(prior_path).name}" if prior_path else "")
+    reproduce = [f"python -m risk_lib.ncr_disclosure --input {_shown_path(input_path)}"
+                 + (f" --prior {_shown_path(prior_path)}" if prior_path else "")
                  + " --out <출력 폴더>"]
     assumptions = list(inp.get("assumptions", [])) + [
         "위험액 세부(시장 6종·신용 12종)는 공시 서식 금액이며 포지션 단위 위험값 "
@@ -351,6 +364,12 @@ def run(input_path: str | Path, *, prior_path: str | Path | None = None,
         artefacts=[f"{stem}_ncr.html", f"{stem}_reconciliation.csv",
                    f"{stem}_bs_crosscheck.csv", f"{stem}_val_check.csv",
                    f"{stem}_ncr_component.csv"])
+    if out_dir is None:
+        out.gate = iv.check_gate(out.request, _REPO_ROOT / iv.DEFAULT_DIR)
+        return out
+
+    d = Path(out_dir)
+    d.mkdir(parents=True, exist_ok=True)
     out.request.write(d)
     out.gate = iv.check_gate(out.request, d)
 
@@ -372,6 +391,69 @@ def run(input_path: str | Path, *, prior_path: str | Path | None = None,
         "independent_validation": validation_lines(out)[1],
         "request_id": out.request.request_id, "gate": out.gate.status,
     }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return out
+
+
+def bundled_cases() -> list[tuple[Path, Path | None]]:
+    """저장소에 둔 공시 사례: 기관마다 (최근 기준일 입력, 직전 기준일 입력)."""
+    by_code: dict[str, list[tuple[str, Path]]] = {}
+    for p in sorted(CASE_DIR.glob("*.json")):
+        inp = load_input(p)
+        by_code.setdefault(inp["institution_code"], []).append((inp["asof"], p))
+    cases = []
+    for _, files in sorted(by_code.items()):
+        files.sort()
+        cases.append((files[-1][1], files[-2][1] if len(files) > 1 else None))
+    return cases
+
+
+@functools.lru_cache(maxsize=None)
+def case_runs() -> tuple[DisclosureRun, ...]:
+    """저장소 사례의 산출·대사·2선·3선 요청. 파일을 쓰지 않으며, 게이트는 저장소의
+    요청 폴더에서 본다 (발신 기록이 거기 있다)."""
+    return tuple(run(cur, prior_path=prev) for cur, prev in bundled_cases())
+
+
+def _num(v) -> float | None:
+    return None if v is None or pd.isna(v) else float(v)
+
+
+def _recon_cells(row) -> list:
+    """대사 한 행 (항목, 공시, Heimdall, 차이, 판정). 금액은 숫자로 두어 화면이 자릿수를
+    찍고, 비율은 문자열로 적는다. 공시 비율은 공시 자릿수(허용오차에서 되짚는다)로,
+    엔진 비율과 차이는 소수 넷째 자리로 적는다."""
+    if row["단위"] == "원":
+        vals = [_num(row["공시"]), _num(row["Heimdall"]), _num(row["차이"])]
+    else:
+        dec = round(math.log10(0.5 / row["허용오차"]))
+        mine, diff = _num(row["Heimdall"]), _num(row["차이"])
+        vals = [f"{row['공시']:,.{dec}f}%",
+                None if mine is None else f"{mine:,.4f}%",
+                None if diff is None else f"{diff:+.4f}%p"]
+    return [row["항목"], *vals, row["판정"]]
+
+
+def case_summaries() -> list[dict]:
+    """화면에 싣는 사례 요약. 값은 산출·대사 결과 그대로이며 화면은 다시 계산하지 않는다."""
+    out = []
+    for r in case_runs():
+        n, inp = r.result, r.inp
+        s = r.report.controls_summary()
+        out.append({
+            "label": inp["institution_label"],
+            "label_en": inp.get("institution_label_en") or inp["institution_label"],
+            "code": inp["institution_code"],
+            "asof": inp["asof"], "origin": inp.get("data_origin", "외부공시"),
+            "basis": "연결 기준" if str(inp.get("basis", "")).startswith("연결")
+                     else "개별 기준",
+            "ncr": float(n.ncr), "action": n.action,
+            "leverage": float(n.leverage.ratio) if n.leverage else None,
+            "surplus": float(n.surplus),
+            "recon": [_recon_cells(row) for _, row in r.recon.iterrows()],
+            "matched": int((r.recon["판정"] == "일치").sum()),
+            "self_validation": {k: int(s.get(k, 0)) for k in ("PASS", "WARN", "FAIL")},
+            "gate": r.gate.status, "request_id": r.request.request_id,
+        })
     return out
 
 

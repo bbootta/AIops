@@ -583,3 +583,45 @@ def test_disclosure_page_renders_with_prior_quarter_and_no_long_dashes(tmp_path)
         assert s in html, s
     assert "—" not in html and "–" not in html
     assert (tmp_path / "out" / "SYN_2026-06-30_reconciliation.csv").exists()
+
+
+# ----- 저장소에 둔 공시 사례 (익명 표기, risk_lib/data/ncr_disclosure) -------------
+
+def test_bundled_case_reconciles_to_its_disclosure():
+    from risk_lib import ncr_disclosure as D
+    assert [(cur.name, prev.name if prev else None)
+            for cur, prev in D.bundled_cases()] == \
+        [("KK_2026-09-30.json", "KK_2026-06-30.json")]
+    (s,) = D.case_summaries()
+    assert (s["label"], s["label_en"], s["asof"]) == \
+        ("KK증권사", "KK Securities", "2026-09-30")
+    assert s["matched"] == len(s["recon"]) == 15
+    assert s["ncr"] == pytest.approx(4.7353, abs=5e-5)          # 공시 473.53%
+    assert s["action"] == "해당없음"
+    assert s["self_validation"]["FAIL"] == 0
+    # 비율은 공시 자릿수대로 적는다 (순자본비율 소수 둘째 자리, 레버리지비율 정수)
+    rows = {r[0]: r for r in s["recon"]}
+    assert rows["순자본비율"][1:3] == ["473.53%", "473.5340%"]
+    assert rows["레버리지비율"][1] == "192%"
+
+
+def test_bundled_case_request_is_dispatched_and_the_gate_stays_closed():
+    """화면에 보이는 사례는 지금 코드·입력으로 만든 3선 요청이 발신돼 있어야 한다.
+    입력이나 엔진이 바뀌어 요청이 달라지면 이 검사가 다시 발신하라고 멈춘다."""
+    from risk_lib import ncr_disclosure as D
+    from risk_lib.validation import independent as iv
+    (r,) = D.case_runs()
+    d = Path(D.__file__).resolve().parents[1] / iv.DEFAULT_DIR
+    assert iv.dispatched(r.request, d), r.request.request_id
+    if r.gate.status == "응답대기":
+        with pytest.raises(iv.IndependentValidationPending):
+            r.gate.require()
+
+
+def test_ncr_page_shows_the_bundled_disclosure_case(result):
+    from risk_lib.ops_pages.market_trading import page_ncr
+    html = page_ncr(result)
+    card = html[html.index("64-7. 공시 기반 산출 사례"):html.index("근거 규정")]
+    for s in ("KK증권사", "473.53%", "15/15 일치", "상시 독립검증 (3선)"):
+        assert s in card, s
+    assert "—" not in card and "–" not in card

@@ -706,8 +706,35 @@ def page_ncr(r: PipelineResult) -> str:
                '아닙니다</b>.</div>')
     body = ncr_page_body(
         n, heading="64. 순자본비율 (NCR): 금융투자업자 건전성자본",
-        callout=callout, prior=prior, recon=recon, prior_label="전월")
+        callout=callout, prior=prior, recon=recon, prior_label="전월",
+        extra=_ncr_case_card())
     return _page("순자본비율 (NCR)", body, "64_ncr.html")
+
+
+def _ncr_case_card() -> str:
+    """저장소에 둔 공시 사례(외부공시 입력, 익명 표기)의 요약 카드. 위 합성 예시와 별개다."""
+    from risk_lib.ncr_disclosure import case_summaries
+    rows = []
+    for c in case_summaries():
+        sv = c["self_validation"]
+        rows.append([
+            c["label"], c["asof"], c["basis"], _pct(c["ncr"], 2), c["action"],
+            "-" if c["leverage"] is None else _pct(c["leverage"], 2),
+            f"{c['matched']}/{len(c['recon'])} 일치",
+            f"PASS {sv['PASS']} · WARN {sv['WARN']} · FAIL {sv['FAIL']}",
+            f"{c['gate']} ({c['request_id']})"])
+    if not rows:
+        return ""
+    return f"""
+<div class="card"><h2>64-7. 공시 기반 산출 사례</h2>
+{_table(["기관", "기준일", "기준", "순자본비율", "적기시정조치", "레버리지비율", "공시 대사",
+         "자체검증 (2선)", "상시 독립검증 (3선)"], rows, right_cols=[3, 5])}
+<p class="section-lead">외부 공시 서식 금액을 입력으로 같은 엔진이 다시 계산한 결과입니다.
+위 64-1~64-6은 합성 예시이며 이 사례와 수치가 다릅니다. 위험액 세부는 공시 금액이며
+포지션 단위로 다시 산정하지 않았습니다. 상시 독립검증(3선) 응답 전에는 결재할 수
+없습니다 (게이트 fail-closed).</p>
+</div>
+"""
 
 
 def ncr_page_body(n, *, heading: str, callout: str, prior=None, recon=None,

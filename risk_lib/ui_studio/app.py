@@ -31,6 +31,7 @@ from risk_lib.ui_studio.req_trace_clr import coverage as _clr_coverage
 from risk_lib.ui_studio.req_trace_air import build_trace as _air_rows
 from risk_lib.ui_studio.req_trace_air import coverage as _air_coverage
 from risk_lib import climate_geo as _geo
+from risk_lib import ncr_disclosure as _ncrd
 from risk_lib.ui_studio.studio import DEMO_PROMPTS, DEMO_QUERIES, Studio
 
 PREVIEW_ROWS = 12
@@ -963,6 +964,10 @@ def _payload(s: Studio) -> dict:
         # 임베드 풀이 한 번만 담는다. 익스포저 층만 실행마다 다르다.
         "geo": _geo.payload_from_tables(s.tables),
         "geo_exposure": _geo.exposure_layer(_country_mix_rows(s)),
+        # 공시 기반 순자본비율 산출 사례(외부공시 입력, 익명 표기). geo 처럼 실행과
+        # 무관해 전 기관에 같은 값이 실린다. 값은 ncr_disclosure 의 산출·대사 결과
+        # 그대로이며 화면은 다시 계산하지 않는다.
+        "ncr_cases": _ncrd.case_summaries(),
         # 사업성(COM). 규제 산출물이 아니다. 제출 지문·독립검증 대상에 넣지
         # 않으며, 전 수치가 가정 원장에서 계산으로만 나온다.
         "commercial": {
@@ -11304,6 +11309,40 @@ function autoCharts(root,specs){
   if(cards.length>1){const g=el('div','agrid');cards.forEach(c=>g.appendChild(c));splitGrid(g);root.appendChild(g)}
   else cards.forEach(c=>root.appendChild(c));
 }
+/* 공시 기반 순자본비율 산출 사례 (D.ncr_cases). 외부공시 서식 금액을 엔진이 다시 계산한
+   결과이며 선택한 기관·실행과 무관하다. 값은 payload 그대로 찍고 다시 계산하지 않는다.
+   대사 표의 금액은 숫자(원 단위)이고, 비율은 공시 자릿수대로 적은 문자열이다. */
+function ncrCaseCharts(root){
+  const cs=D.ncr_cases;if(!cs||!cs.length)return;
+  cs.forEach(c=>{
+    const g=rawEl('div','stats kstats');
+    const tile=(lab,val,sub,tone)=>{const t=rawEl('div','stat');
+      t.appendChild(rawEl('div','sl',T(lab)));
+      t.appendChild(rawEl('div','sv'+(tone?' '+tone:''),val));
+      if(sub)t.appendChild(rawEl('div','ss',sub));g.appendChild(t)};
+    tile('순자본비율',pctv(c.ncr,2),T('적기시정조치')+': '+T(c.action),
+         c.action==='해당없음'?'good':'bad');
+    if(c.leverage!=null)tile('레버리지비율',pctv(c.leverage,2));
+    const n=c.recon.length;
+    tile('공시 대사',c.matched+' / '+n,T('일치 항목 / 대사 항목'),c.matched===n?'good':'warn');
+    tile('잉여자본',fmtMoney(c.surplus),T('영업용순자본 - 총위험액'));
+    const card=cardOf('공시 기반 산출 사례',null);
+    card.appendChild(rawEl('div','meta',[LANG==='ko'?c.label:c.label_en,
+      T('기준일')+' '+c.asof,T(c.origin),T(c.basis)].join(' · ')));
+    card.appendChild(g);
+    card.appendChild(simpleTable(['항목','공시','Heimdall','차이','판정'],
+      c.recon.map(r=>[T(r[0]),r[1],r[2],r[3],T(r[4])]),{numeric:true}));
+    const sv=c.self_validation;
+    card.appendChild(rawEl('div','meta',T('자체검증 (2선)')+' PASS '+sv.PASS+
+      ' · WARN '+sv.WARN+' · FAIL '+sv.FAIL));
+    card.appendChild(rawEl('div','meta',T('상시 독립검증 (3선)')+' '+T(c.gate)+
+      ' ('+c.request_id+') · '+T('게이트 fail-closed · 응답 없음 = 응답대기 · 결재 상신 차단')));
+    card.appendChild(el('div','note','외부 공시 서식 금액을 입력으로 엔진이 다시 계산했습니다. '+
+      '위험액 세부는 공시 금액이며 포지션 단위로 다시 산정하지 않았습니다. 금액은 0.5원, '+
+      '비율은 공시 자릿수의 반올림 폭 안이면 일치로 봅니다. 기관 선택과 무관한 사례이며, '+
+      '아래 차트와 원장은 선택한 실행의 합성 예시입니다.'));
+    root.appendChild(card)});
+}
 function screenOf(defs){
   return root=>{
     if(defs.lead)root.appendChild(el('p','lead',defs.lead));
@@ -11514,6 +11553,7 @@ const DETAIL_SCREENS=[
     tables:[['핵심리스크지표','opr_kri'],['통제 원장','opr_control'],
             ['경보·조치 정책','gov_alert_policy']]})],
   ['NCR·건전성','S · 증권 건전성 (NCR·재무·적기시정조치)',screenOf({
+    charts:root=>ncrCaseCharts(root),
     autochart:[['NCR 구성요소별 금액','ncr_component',['category','component'],'amount']],
     tables:[['NCR 구성','ncr_component'],['재무상태','pru_balance_sheet'],
             ['유동성 비율','pru_liquidity_ratio'],['경영실태평가(CAMEL)','pru_camel'],

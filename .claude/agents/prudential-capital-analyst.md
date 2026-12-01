@@ -53,7 +53,9 @@ recon = reconcile_prior_period(current, prior)   # 전월 대비 대사 (SEC-NCR
 공시 수치로 산출하고 공시값과 원 단위로 대사할 때는
 `python -m risk_lib.ncr_disclosure --input A.json [--prior B.json] --out DIR`
 를 쓴다. 공시 대사, 재무상태표 교차검증, 자체검증(2선), 독립검증(3선) 요청까지
-만든다. 실기관 입력과 산출물은 저장소에 두지 않는다.
+만든다. 실기관의 실명·출처 문서·산출물은 저장소에 두지 않는다. 저장소에는 익명
+표기(예: KK증권사)한 입력만 `risk_lib/data/ncr_disclosure/` 에 두며, 64번 화면과
+스튜디오 'NCR·건전성' 이 `case_summaries()` 로 그 사례를 보인다.
 
 데모가 필요하면 `compute_ncr_from_result(result)` — 은행 포트폴리오를 축소
 스케일링한 **합성 증권사** 구조다. 규제 제출용이 아님을 산출물에 명시할 것.
