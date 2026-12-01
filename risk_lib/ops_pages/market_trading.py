@@ -674,22 +674,20 @@ def page_intraday(r: PipelineResult) -> str:
 # ============================================================================
 
 def page_ncr(r: PipelineResult) -> str:
-    """64_ncr.html — 신 NCR 산출·적기시정조치 판정·전월 대사 (RYNTA PRD-NCR).
+    """64_ncr.html: 신 NCR 산출·적기시정조치 판정·전월 대사 (RYNTA PRD-NCR).
 
     주의: 합성 증권사 재무구조 기반 **예시 산출**이다. 실제 인가업무 단위와
-    승인된 위험액 산출방법으로 교체되기 전에는 규제 제출용이 아니다.
+    승인된 위험액 산출방법으로 교체되기 전에는 규제 제출용이 아니다. 공시 수치로
+    실기관을 산출할 때는 `risk_lib.ncr_disclosure` 가 같은 본문을 쓴다.
     """
     from risk_lib.ncr import (
         compute_ncr_from_result, compute_ncr, reconcile_prior_period,
-        LICENSE_MINIMUM_CAPITAL, MAINTENANCE_FACTOR, synthesise_securities_firm)
-    from risk_lib.references import (
-        NCR_MIN, NCR_PROMPT_ACTION, NCR_EARLY_WARNING,
-        CITE_NCR, CITE_NCR_DEDUCTION, CITE_NCR_RISK)
+        synthesise_securities_firm)
 
     seed = r.meta.get("seed", 42)
     n = compute_ncr_from_result(r, seed=seed)
 
-    # 전월 대사용 — 자산·위험액을 소폭 다르게 한 직전월 스냅샷 (예시)
+    # 전월 대사용: 자산·위험액을 소폭 다르게 한 직전월 스냅샷 (예시)
     prior_in = synthesise_securities_firm(r, seed=seed)
     prior = compute_ncr(
         prior_in["total_assets"] * 0.97,
@@ -702,28 +700,63 @@ def page_ncr(r: PipelineResult) -> str:
         additions=prior_in["additions"],
     )
     recon = reconcile_prior_period(n, prior)
+    callout = ('<div class="callout bad"><b>예시 산출</b>: 본 페이지는 합성 증권사 '
+               '재무구조 기반 구조 시연입니다. 실제 인가업무 단위·승인된 위험액 '
+               '산출방법·차감항목 인정범위로 교체되기 전에는 <b>규제 제출용이 '
+               '아닙니다</b>.</div>')
+    body = ncr_page_body(
+        n, heading="64. 순자본비율 (NCR): 금융투자업자 건전성자본",
+        callout=callout, prior=prior, recon=recon, prior_label="전월")
+    return _page("순자본비율 (NCR)", body, "64_ncr.html")
+
+
+def ncr_page_body(n, *, heading: str, callout: str, prior=None, recon=None,
+                  prior_label: str = "전월", fmt=_won, extra: str = "") -> str:
+    """64번 화면 본문. 합성 예시(`page_ncr`)와 공시 산출(`ncr_disclosure`)이 함께 쓴다.
+
+    `fmt` 는 금액 표기다. 공시 대사는 원 단위가 보여야 하므로 호출 측이 바꾼다.
+    `extra` 는 근거 규정 앞에 붙는 추가 카드(공시 대사 등)다.
+    """
+    from risk_lib.ncr import MAINTENANCE_FACTOR
+    from risk_lib.references import (
+        NCR_MIN, NCR_PROMPT_ACTION, NCR_EARLY_WARNING,
+        NCR_DEDUCTION_BASIS, NCR_ADDITION_BASIS,
+        NCR_LEVERAGE_PROMPT_ACTION, NCR_LEVERAGE_PROMPT_ACTION_LOSS,
+        CITE_NCR, CITE_NCR_REQUIRED, CITE_NCR_DEDUCTION, CITE_NCR_ADDITION,
+        CITE_NCR_RISK, CITE_NCR_PROMPT_ACTION)
 
     tone = ("good" if n.ncr >= NCR_EARLY_WARNING else
             "warn" if n.passes() else "bad")
     action_tone = "PASS" if n.action == "해당없음" else "FAIL"
+    lev = n.leverage
 
-    kpis = "".join([
-        _kpi("순자본비율 (NCR)", _pct(n.ncr, 1),
+    kpi_list = [
+        _kpi("순자본비율 (NCR)", _pct(n.ncr, 2),
              sub=f"기준 {_pct(NCR_MIN, 0)} · 조기경보 {_pct(NCR_EARLY_WARNING, 0)}",
              tone=tone),
         _kpi("적기시정조치", n.action,
-             sub="금융투자업규정 제3-26조",
+             sub="금융투자업규정 제3-26조~제3-28조 · 별표 10의2",
              tone="good" if n.action == "해당없음" else "bad"),
-        _kpi("영업용순자본", _won(n.noc.net_operating_capital),
-             sub=f"자산−부채 {_won(n.noc.net_worth)}"),
-        _kpi("총위험액", _won(n.risk.total),
+        _kpi("영업용순자본", fmt(n.noc.net_operating_capital),
+             sub=f"순재산액 {fmt(n.noc.net_worth)}"),
+        _kpi("총위험액", fmt(n.risk.total),
              sub="시장+신용+운영 (분산효과 미인정)"),
-        _kpi("필요유지자기자본", _won(n.required_capital),
-             sub=f"인가 {len(n.licenses)}개 단위"),
-        _kpi("순자본 여유", _won(n.surplus),
-             sub="영업용순자본 − 총위험액",
+        _kpi("필요유지자기자본", fmt(n.required_capital),
+             sub=f"인가 {len(n.licenses)}개 단위 · 최저자기자본의 "
+                 f"{MAINTENANCE_FACTOR:.0%}"),
+        _kpi("잉여자본 (순자본)", fmt(n.surplus),
+             sub="영업용순자본 - 총위험액",
              tone="good" if n.surplus > 0 else "bad"),
-    ])
+    ]
+    if lev is not None:
+        th = (NCR_LEVERAGE_PROMPT_ACTION_LOSS if n.consecutive_net_loss
+              else NCR_LEVERAGE_PROMPT_ACTION)
+        kpi_list.append(_kpi(
+            "레버리지비율", _pct(lev.ratio, 2),
+            sub=f"권고 {_pct(th['경영개선권고'], 0)} 초과 · "
+                f"요구 {_pct(th['경영개선요구'], 0)} 초과",
+            tone="good" if lev.ratio <= th["경영개선권고"] else "bad"))
+    kpis = "".join(kpi_list)
 
     ncr_chart = viz.bar_chart(
         ["순자본비율", "경영개선권고", "경영개선요구", "경영개선명령"],
@@ -734,92 +767,149 @@ def page_ncr(r: PipelineResult) -> str:
                 viz.AMBER, viz.AMBER, viz.RED],
     )
 
-    ded_rows = [[row["item"], _won(row["amount"])]
-                for _, row in n.noc.deductions.iterrows()]
-    add_rows = [[row["item"], _won(row["amount"])]
-                for _, row in n.noc.additions.iterrows()]
-    risk_rows = [[row["component"], _won(row["amount"]), row["method"],
-                  _pct(row["amount"] / n.risk.total, 1)]
+    ded_rows = [[row["item"], NCR_DEDUCTION_BASIS.get(row["item"], "-"),
+                 fmt(row["amount"])] for _, row in n.noc.deductions.iterrows()]
+    add_rows = [[row["item"], NCR_ADDITION_BASIS.get(row["item"], "-"),
+                 fmt(row["amount"])] for _, row in n.noc.additions.iterrows()]
+    risk_rows = [[row["component"], fmt(row["amount"]), row["method"],
+                  _pct(row["amount"] / n.risk.total, 1) if n.risk.total else "-"]
                  for _, row in n.risk.by_component.iterrows()]
-    lic_rows = [[row["license"], _won(row["minimum_capital"]),
-                 _won(row["requirement"])]
+    detail_html = ""
+    if len(n.risk.detail):
+        drows = [[row["component"], row["item"], fmt(row["signed_amount"] or 0.0)]
+                 for _, row in n.risk.detail.iterrows()]      # -0원 표기 방지
+        detail_html = ('<h3>시장·신용위험액 서식 세부</h3>'
+                       + _table(["위험 구분", "세부 항목", "금액"], drows,
+                                right_cols=[2])
+                       + '<p class="cite">신용위험액 경감은 음수로 표시합니다. 세부 '
+                         '합계가 위 합계와 0.5원 넘게 어긋나면 엔진이 산출을 거부합니다.</p>')
+    op = n.operational
+    op_html = ""
+    if op is not None:
+        # 가·나 순서는 업무보고서 서식을 따른다 (규정 조항 순서와 반대다).
+        op_rows = [
+            ["가. 법정자본금의 10% (제3-23조①2)", fmt(op.floor)],
+            ["나. 영업별 영업이익 합계 (제3-23조①1, 별표 9)", fmt(op.business_line_amount)],
+            ["max(가, 나)", fmt(op.base)],
+            ["다. 위험관리등급에 따른 가감 (제3-23조⑤)"
+             + (f" · 평가등급 {op.grade}" if op.grade is not None else ""),
+             fmt(op.grade_adjustment)],
+            ["라. 집합투자재산위험액", fmt(op.collective_investment_risk)],
+            ["운영위험액", fmt(op.total)],
+        ]
+        op_html = ('<h3>운영위험액 산식</h3>'
+                   + _table(["구성", "금액"], op_rows, right_cols=[1]))
+    lic_rows = [[row["license"], row["description"], fmt(row["minimum_capital"]),
+                 fmt(row["requirement"]), row["source"]]
                 for _, row in n.licenses.iterrows()]
 
-    recon_rows = []
-    for _, row in recon.iterrows():
-        contrib = row["NCR 기여(%p, 분모불변 가정)"]
-        recon_rows.append([
-            row["항목"], _won(row["전월"]), _won(row["당월"]),
-            ("+" if row["증감"] >= 0 else "−") + _won(abs(row["증감"])),
-            "—" if pd.isna(contrib) else f"{contrib:+.1f}%p",
-        ])
+    lev_html = ""
+    if lev is not None:
+        lrows = ([["재무상태표 자산총계", fmt(lev.bs_total_assets)]]
+                 + [[f"(차감) {r_['item']}", fmt(-r_["amount"])]
+                    for _, r_ in lev.asset_deductions.iterrows()]
+                 + [[f"(가산) {r_['item']}", fmt(r_["amount"])]
+                    for _, r_ in lev.asset_additions.iterrows()]
+                 + [["총자산", fmt(lev.total_assets)],
+                    ["재무상태표 자기자본", fmt(lev.bs_equity)]]
+                 + [[f"(차감) {r_['item']}", fmt(-r_["amount"])]
+                    for _, r_ in lev.equity_deductions.iterrows()]
+                 + [["자기자본", fmt(lev.equity)],
+                    ["레버리지비율 (총자산 / 자기자본)", _pct(lev.ratio, 2)]])
+        loss = ("2회계연도 연속 당기순손실로 낮은 기준(900%·1,100%)을 적용했습니다."
+                if n.consecutive_net_loss else
+                "2회계연도 연속 당기순손실이면 기준이 900%·1,100%로 낮아집니다 "
+                "(입력이 연속손실 여부를 줍니다).")
+        lev_html = f"""
+<div class="card"><h2>64-5. 레버리지비율과 적기시정조치 두 축</h2>
+{_table(["구성", "금액"], lrows, right_cols=[1])}
+<p class="section-lead">적기시정조치는 순자본비율(100%·50%·0% 미만)과 레버리지비율
+(1,100% 초과 권고, 1,300% 초과 요구) 중 강한 쪽입니다 (별표 10의2). {loss}
+경영실태평가 등급 기준은 이 화면이 판정하지 않습니다.</p>
+</div>
+"""
 
-    body = f"""
-<h1 class="title">64. 순자본비율 (NCR) — 금융투자업자 건전성자본</h1>
+    recon_html = ""
+    if recon is not None and prior is not None:
+        recon_rows = []
+        for _, row in recon.iterrows():
+            contrib = row["NCR 기여(%p, 분모불변 가정)"]
+            recon_rows.append([
+                row["항목"], fmt(row["전월"]), fmt(row["당월"]),
+                ("+" if row["증감"] >= 0 else "-") + fmt(abs(row["증감"])),
+                "-" if pd.isna(contrib) else f"{contrib:+.1f}%p",
+            ])
+        cur_label = "당월" if prior_label == "전월" else "당" + prior_label[1:]
+        recon_html = f"""
+<div class="card"><h2>64-6. {prior_label} 대비 대사 (SEC-NCR-004)</h2>
+{_table(["항목", prior_label, cur_label, "증감", "NCR 기여"], recon_rows,
+        right_cols=[1, 2, 3, 4])}
+<p class="section-lead">{prior_label} 순자본비율 {_pct(prior.ncr, 2)}, {cur_label}
+{_pct(n.ncr, 2)} ({(n.ncr - prior.ncr) * 100:+.2f}%p). 기여도는 필요유지자기자본
+불변 가정 하의 근사이며, 인가 변경으로 분모가 달라지면 성립하지 않습니다.</p>
+</div>
+"""
+
+    triggers = ("" if not n.action_triggers else
+                " 발동 사유: " + "; ".join(n.action_triggers) + ".")
+    return f"""
+<h1 class="title">{_esc(heading)}</h1>
 <p class="section-lead">
-<b>순자본비율 = (영업용순자본 − 총위험액) / 필요유지자기자본</b><br/>
+<b>순자본비율 = (영업용순자본 - 총위험액) / 필요유지자기자본</b><br/>
 2016년 개편된 신 NCR 체계입니다. 舊 NCR(영업용순자본/총위험액, 참고값
 {_pct(n.legacy_ncr, 0)})과 분모·의미가 다르므로 시계열 비교 시 체계를 명시해야 합니다.</p>
 
-<div class="callout bad"><b>예시 산출</b> — 본 페이지는 합성 증권사 재무구조 기반
-구조 시연입니다. 실제 인가업무 단위·승인된 위험액 산출방법·차감항목 인정범위로
-교체되기 전에는 <b>규제 제출용이 아닙니다</b>.</div>
+{callout}
 
 <div class="card"><h2>핵심 지표</h2>
 <div class="kpi-grid">{kpis}</div>
 <div class="chart">{ncr_chart}</div>
 <p class="section-lead">{_badge(n.action, action_tone)}
-{'조기경보 구간(150% 미만) — 자본확충·위험액 축소 검토 필요.' if n.early_warning
- else '조기경보 임계 이상.'}</p>
+{'조기경보 구간(150% 미만): 자본확충·위험액 축소 검토 필요.' if n.early_warning
+ else '조기경보 임계 이상.'}{_esc(triggers)}</p>
 </div>
 
 <div class="row2">
-<div class="card"><h2>64-1. 차감항목 (제3-11조)</h2>
-{_table(["항목", "금액"], ded_rows, right_cols=[1])}
-<p class="cite">합계 {_won(n.noc.total_deduction)} · 즉시 현금화 곤란 자산</p>
+<div class="card"><h2>64-1. 차감항목 (제3-14조)</h2>
+{_table(["항목", "근거", "금액"], ded_rows, right_cols=[2])}
+<p class="cite">합계 {fmt(n.noc.total_deduction)} · 업무보고서 서식 항목 전부를 0원까지 표시</p>
 </div>
-<div class="card"><h2>64-2. 가산항목</h2>
-{_table(["항목", "금액"], add_rows, right_cols=[1])}
-<p class="cite">합계 {_won(n.noc.total_addition)} · 손실흡수 가능 항목</p>
+<div class="card"><h2>64-2. 가산항목 (제3-12조)</h2>
+{_table(["항목", "근거", "금액"], add_rows, right_cols=[2])}
+<p class="cite">합계 {fmt(n.noc.total_addition)} · 손실흡수 가능 항목</p>
 </div>
 </div>
 
-<div class="card"><h2>64-3. 총위험액 구성 (제3-21조)</h2>
+<div class="card"><h2>64-3. 총위험액 구성 (제3-11조②)</h2>
 {_table(["위험 구분", "위험액", "산출방법", "비중"], risk_rows, right_cols=[1, 3])}
-<p class="section-lead">세 위험액은 <b>단순합</b>이며 분산효과를 인정하지 않습니다 —
+<p class="section-lead">세 위험액은 <b>단순합</b>이며 분산효과를 인정하지 않습니다.
 BIS 체계의 경제자본 합산(상관계수 반영)과 다른 점에 유의하세요.</p>
+{detail_html}
+{op_html}
 </div>
 
 <div class="card"><h2>64-4. 필요유지자기자본 (인가업무 단위별)</h2>
-{_table(["인가업무 단위", "최저자기자본(진입요건)",
-         f"필요유지자기자본(×{MAINTENANCE_FACTOR:.0%})"], lic_rows,
-        right_cols=[1, 2])}
+{_table(["단위", "내용", "최저자기자본(진입요건)",
+         f"필요유지자기자본(×{MAINTENANCE_FACTOR:.0%})", "출처"], lic_rows,
+        right_cols=[2, 3])}
 <p class="section-lead">분모는 <b>최저자기자본이 아니라 그 {MAINTENANCE_FACTOR:.0%}</b>
-입니다 (제3-6조). 진입요건 금액을 그대로 분모로 쓰면 분모가
-{1/MAINTENANCE_FACTOR - 1:.0%} 과대되어 순자본비율이 그만큼 낮게 나옵니다.</p>
-<p class="cite">합계 {_won(n.required_capital)} — 인가 내역 변경 시 분모가 바뀌므로
+입니다 (시행령 제19조①1, 금융투자업규정 제3-6조2). 진입요건 금액을 그대로 분모로
+쓰면 분모가 {1/MAINTENANCE_FACTOR - 1:.0%} 과대되어 순자본비율이 그만큼 낮게 나옵니다.</p>
+<p class="cite">합계 {fmt(n.required_capital)}: 인가 내역 변경 시 분모가 바뀌므로
 비율 시계열 해석에 주의.</p>
 </div>
-
-<div class="card"><h2>64-5. 전월 대비 대사 (SEC-NCR-004)</h2>
-{_table(["항목", "전월", "당월", "증감", "NCR 기여"], recon_rows,
-        right_cols=[1, 2, 3, 4])}
-<p class="section-lead">전월 순자본비율 {_pct(prior.ncr, 1)} → 당월 {_pct(n.ncr, 1)}
-({(n.ncr - prior.ncr) * 100:+.1f}%p). 기여도는 필요유지자기자본 불변 가정 하의
-근사이며, 인가 변경으로 분모가 달라지면 성립하지 않습니다.</p>
-</div>
-
+{lev_html}
+{recon_html}
+{extra}
 <div class="card"><h2>근거 규정</h2>
 {_table(["조항", "내용"], [
-    [f"{CITE_NCR.standard} {CITE_NCR.section}", CITE_NCR.note],
-    [f"{CITE_NCR_DEDUCTION.standard} {CITE_NCR_DEDUCTION.section}", CITE_NCR_DEDUCTION.note],
-    [f"{CITE_NCR_RISK.standard} {CITE_NCR_RISK.section}", CITE_NCR_RISK.note],
-])}
+    [f"{c.standard} {c.section}", c.note]
+    for c in (CITE_NCR, CITE_NCR_REQUIRED, CITE_NCR_DEDUCTION, CITE_NCR_ADDITION,
+              CITE_NCR_RISK, CITE_NCR_PROMPT_ACTION)])}
 <p class="cite">담당: <b>prudential-capital-analyst</b> (RYNTA PRD-NCR) ·
 요건 SEC-NCR-001~004 · 커버리지 <a href="63_rynta_coverage.html">63번 페이지</a></p>
 </div>
 """
-    return _page("순자본비율 (NCR)", body, "64_ncr.html")
 
 
 # ============================================================================

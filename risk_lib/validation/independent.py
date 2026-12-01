@@ -156,6 +156,23 @@ RECALC_SCOPE: tuple[tuple[str, str, str], ...] = (
      "한국 지속가능성 공시기준 제2호 문단 B62. 기업대출 외 자산군은 미산출이다"),
 )
 
+# 금융투자업자 순자본비율의 재계산 대상 (risk_lib.ncr_disclosure). 위 RECALC_SCOPE 와
+# 따로 둔다. 파이프라인의 NCR 은 은행 북을 축소한 합성 참고치여서 그 기관의 headline
+# 으로 내보내지 않는다. 공시 입력 산출은 실행(run)이 따로 서므로 요청도
+# `build_ncr_request` 로 따로 나간다. 여기 없는 수치를 3선이 다시 계산하지 않는 것은 같다.
+NCR_RECALC_SCOPE: tuple[tuple[str, str, str], ...] = (
+    ("ncr", "순자본비율 ((영업용순자본 - 총위험액) / 필요유지자기자본)",
+     "금융투자업규정 제3-6조 · 제3-11조"),
+    ("ncr_net_operating_capital", "영업용순자본 (순재산액 - 차감항목 + 가산항목)",
+     "금융투자업규정 제3-11조① · 제3-12조 · 제3-14조"),
+    ("ncr_total_risk", "총위험액 (시장위험액 + 신용위험액 + 운영위험액)",
+     "금융투자업규정 제3-11조② · 제3-15조 · 제3-22조 · 제3-23조"),
+    ("ncr_required_capital", "필요유지자기자본 (인가업무 단위 최저자기자본 합 × 70%)",
+     "자본시장법 시행령 제19조①1 · 별표 1, 금융투자업규정 제3-6조"),
+    ("ncr_leverage_ratio", "레버리지비율 (적기시정조치의 두 번째 축, 입력이 없으면 None)",
+     "금융투자업규정 제3-26조 · 제3-27조 · 제3-28조 · 별표 10의2"),
+)
+
 
 class IndependentValidationPending(Exception):
     """독립검증 응답 전 결재 상신 시도 — 게이트가 막는다."""
@@ -910,6 +927,48 @@ def build_request(result, portfolio: pd.DataFrame,
         submission_digest=(
             _submission_digest(built_forms) if built_forms else ""),
         provenance=provenance,
+        created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    )
+    return replace(request, request_id=request_identifier(request))
+
+
+def build_ncr_request(ncr_result, report, *, run_id: str, asof: str,
+                      input_fingerprint: str, reproduce: list[str],
+                      assumptions: list[str], artefacts: list[str] | None = None,
+                      requested_by: str = "리스크관리 팀에이전트"
+                      ) -> ValidationRequest:
+    """순자본비율 산출 한 회차의 독립검증 요청. 대상은 `NCR_RECALC_SCOPE` 다.
+
+    `report` 는 그 산출의 자체검증(2선) ValidationReport 다. 집계는 항등식을 빼고
+    세며, 규제 미달 표시가 붙은 항목 수를 `규제미달` 로 함께 넘긴다 (build_request
+    와 같은 규칙). 난수가 없으므로 seed 는 0 이고, 입력 지문은 입력 파일의 sha256 이다.
+    """
+    lev = getattr(ncr_result, "leverage", None)
+    head = {
+        "ncr": float(ncr_result.ncr),
+        "ncr_net_operating_capital": float(ncr_result.noc.net_operating_capital),
+        "ncr_total_risk": float(ncr_result.risk.total),
+        "ncr_required_capital": float(ncr_result.required_capital),
+        "ncr_leverage_ratio": float(lev.ratio) if lev is not None else None,
+    }
+    summary = dict(report.controls_summary())
+    n_block = sum(1 for c in report.checks if c.blocks_approval)
+    if n_block:
+        summary["규제미달"] = n_block
+    request = ValidationRequest(
+        request_id="", run_id=run_id, asof=asof, seed=0,
+        headline_digest=_digest(sorted(head.items()))[:32],
+        portfolio_fingerprint=input_fingerprint,
+        requested_by=requested_by, requested_to=VALIDATION_TEAM,
+        branch=VALIDATION_TEAM_BRANCH, reproduce=list(reproduce),
+        recalc_targets=[{"key": k, "korean": ko, "value": head.get(k), "citation": cite}
+                        for k, ko, cite in NCR_RECALC_SCOPE],
+        self_validation=summary,
+        self_validation_failures=[c.name for c in report.checks if c.status == "FAIL"],
+        self_validation_warnings=[{"check": c.name, "detail": str(c.detail)}
+                                  for c in report.checks if c.status == "WARN"],
+        artefacts=list(artefacts or []), known_assumptions=list(assumptions),
+        provenance={}, submission_digest="",
         created_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
     return replace(request, request_id=request_identifier(request))
