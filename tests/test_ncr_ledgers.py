@@ -213,6 +213,15 @@ def test_reporting_bases_are_checked_against_current_law():
     assert df.loc["NCR-S07", "citation"] == "금융투자업규정 제3-26조④1"
 
 
+def test_a_conditional_gate_still_holds_the_reporting_steps():
+    """조건부 통과에는 결재 책임자의 조건부 승인 기록이 필요하고 원장에는 그 기록이 없다."""
+    for gate in ("조건부", "부적합"):
+        df = S.schedule_for(_tables(gate=gate), asof="2026-09-30", institution_type="증권",
+                            country="KR")
+        s = _status(df)
+        assert s["NCR-S03"] == s["NCR-S04"] == s["NCR-S05"] == s["NCR-S06"] == "미완료", gate
+
+
 def test_an_approved_gate_releases_the_reporting_steps():
     df = S.schedule_for(_tables(gate="적합"), asof="2026-09-30", institution_type="증권",
                         country="KR")

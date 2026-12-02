@@ -178,7 +178,8 @@ def _steps() -> tuple[tuple, ...]:
          "결재 상신 전 (내부 절차)", "RYNTA 검증 두 층 (자체검증 2선)", "내부 기준", None),
         ("NCR-S03", 3, "독립검증 (3선) 게이트", "일별", ("NCR-S02",), "NCR-P12",
          "val_independent_request", "없음",
-         "결재 상신 직전. 응답이 없으면 진행하지 않는다 (fail-closed)",
+         "결재 상신 직전. 판정이 적합일 때만 진행한다 (fail-closed). 조건부는 결재 책임자의 "
+         "조건부 승인 기록이 있어야 통과하는데 그 기록은 원장에 없어 통과로 보지 않는다",
          "RYNTA 검증 두 층 (상시 독립검증 3선)", "내부 기준", None),
         ("NCR-S04", 4, "월말 산출내역 업무보고서 제출 자료", "월별", ("NCR-S03",), "NCR-P09",
          "ncr_capital_item", "익월말", "월별 업무보고서를 다음 달 말일까지",
@@ -237,12 +238,14 @@ def _roll(d: _dt.date) -> tuple[_dt.date, str]:
 
 
 def _evidence(table: str, tables: dict[str, pd.DataFrame]) -> tuple[int, bool]:
-    from risk_lib.close_workflow import _GATE_APPROVED
     df = tables.get(table)
     n = int(len(df)) if isinstance(df, pd.DataFrame) else 0
-    if table == "val_independent_request":      # 3선 게이트: 행이 있고 전부 승인 상태
+    if table == "val_independent_request":
+        # 3선 게이트: 행이 있고 전부 '적합'. 조건부는 사람이 require() 에 넘기는 조건부
+        # 승인 기록이 있어야 통과하는데 원장에는 그 기록이 없다
+        # (ui_studio.governance.approval_hold_reasons 와 같은 판단).
         ok = (n > 0 and "status" in df.columns
-              and bool(df["status"].astype(str).isin(_GATE_APPROVED).all()))
+              and bool((df["status"].astype(str) == "적합").all()))
         return n, ok
     return n, n > 0
 
