@@ -106,6 +106,10 @@ SHARED_REFERENCE_TABLES: dict[str, str] = {
     "kr_auto_option_param": "[별표 9-1] 자동금리옵션 모수 원문이다.",
     # 감독 서식
     "reg_form": "감독당국 서식 마스터(서식번호·주기·근거)다. 제출값은 reg_form_line 소관이다.",
+    # 순자본비율 산출 프로그램
+    "ncr_program": (
+        "순자본비율 산출 프로그램 목록(모듈·함수·조문)이다. 코드에서 오는 행이라 기관이 "
+        "달라도 같다. 기관별로 갈리는 것은 일정 판정(ncr_calc_schedule)이다."),
     # 기후 공시 제도
     "disc_climate_calendar": (
         "공시 제도와 기준, 산정 방법론의 일정이다. 발표 기관의 원문에서 온 값이라 "

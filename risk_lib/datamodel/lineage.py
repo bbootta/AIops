@@ -534,7 +534,8 @@ def payload_keys(names: set[str] | None = None) -> dict[str, set[str]]:
             if c in per_func and c != k:
                 per_func[k] = per_func[k] | per_func[c]
 
-    ret = [n for n in ast.walk(funcs["_payload"]) if isinstance(n, ast.Return)][-1]
+    # _payload 본문의 return 이다. 안쪽 도우미 함수(tbl)의 return 은 payload 가 아니다.
+    ret = [n for n in funcs["_payload"].body if isinstance(n, ast.Return)][-1]
     out: dict[str, set[str]] = {}
     for k, v in zip(ret.value.keys, ret.value.values):
         if not isinstance(k, ast.Constant):

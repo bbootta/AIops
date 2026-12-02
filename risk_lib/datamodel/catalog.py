@@ -2666,6 +2666,8 @@ from risk_lib.climate_financed import (                                # noqa: E
 from risk_lib.climate_disclosure import (                              # noqa: E402
     SPECS as _CLIMATE_DISCLOSURE_TABLES,
 )
+from risk_lib.ncr_ledgers import SPECS as _NCR_LEDGER_TABLES          # noqa: E402
+from risk_lib.ncr_schedule import SPECS as _NCR_SCHEDULE_TABLES       # noqa: E402
 
 # [별표 9-1] 국내 고유 요건 — 폐지된 2014년 체계 원장과 입력 없는 자동금리옵션
 # 재평가 원장을 뺀 나머지.
@@ -2775,7 +2777,8 @@ NEW_LEDGER_TABLES: tuple[TableSpec, ...] = (
     + _AUDIT_TABLES + _RETENTION_TABLES + _UNIFIED_TABLES + _CLOSE_TABLES
     + _CONNECTOR_TABLES + _INBOUND_TABLES + _ADAPTER_TABLES
     + _RESILIENCE_TABLES + _AIG_TABLES + _AGENT_RISK_TABLES + _EXT_TABLES
-    + _FINANCED_EMISSION_TABLES + _CLIMATE_DISCLOSURE_TABLES)
+    + _FINANCED_EMISSION_TABLES + _CLIMATE_DISCLOSURE_TABLES
+    + _NCR_LEDGER_TABLES + _NCR_SCHEDULE_TABLES)
 
 ALL_TABLES = (RDM_TABLES + CRM_TABLES + RWA_TABLES + ECL_TABLES
               + ST_TABLES + ALM_TABLES + MKT_TABLES + OPR_TABLES + VAL_TABLES
