@@ -343,3 +343,64 @@ def build_studio(result, portfolio, *, institution: str = "(기관명)") -> Stud
     studio.proposals = proposals
     tables["ui_layout_proposal"] = lay.proposal_frame(proposals)
     return studio
+
+
+def build_studio_ncr(case) -> Studio:
+    """익스포져 원장 기관(`ncr_exposure.ExposureCase`) 한 곳의 스냅샷.
+
+    은행 파이프라인 산출(result)이 없으므로 이 기관이 가진 표준 원장만 싣는다.
+    순자본비율 구성(ncr_component), 자체검증(val_check), 독립검증 요청·대상, 그리고
+    기관과 무관한 화면·필드 권한·에이전트·경보 정책·코드 마스터다. 화면은 은행과
+    같은 함수로 그리며, 실리지 않은 원장은 모든 기관에 같은 미탑재 표기가 된다.
+    """
+    from risk_lib import data_gen_intl as _intl
+    from risk_lib import ncr_exposure as _x
+    from risk_lib.datamodel import catalog as cat
+    from risk_lib.datamodel.code_master import build_code_master
+    from risk_lib.datamodel.materialize import ncr_component_frame
+    from risk_lib.validation.independent import check_gate, request_frames
+
+    run, led = case.run, case.run.ledger
+    asof, code = led["asof"], led["institution_code"]
+    run_id = _x.run_identifier(led)
+    tables: dict[str, pd.DataFrame] = {
+        "ncr_component": ncr_component_frame(run.result, asof),
+        "val_check": pd.DataFrame([{
+            "asof": asof, "check_name": c.name, "status": c.status,
+            "detail": str(c.detail), "domain": "PRD-NCR",
+            "is_identity": bool(getattr(c, "is_identity", False)),
+            "blocks_approval": bool(getattr(c, "blocks_approval", False)),
+        } for c in case.report.checks], columns=list(cat.VALIDATION_RESULT.column_names)),
+    }
+    # 게이트는 은행 조립과 같은 방식(저장소 상대 경로의 응답 파일)으로 다시 본다.
+    # 사유 문구가 기관마다 다른 형식이 되지 않게 하기 위해서다.
+    gate = check_gate(case.request)
+    tables.update(request_frames(case.request, gate))
+    views, policies = gov.build_views()
+    tables["ui_view"], tables["ui_field_policy"] = views, policies
+    tables["agent_registry"] = gov.build_agent_registry()
+    tables["agent_killswitch"] = gov.build_killswitch(run_id)
+    tables["gov_alert_policy"] = gov.build_alert_policy()
+    tables["rdm_code_master"] = build_code_master()
+
+    # 기관 축 원장은 은행 조립과 같은 것에 이 기관의 행을 더한다. 값은 원장 머리
+    # (기관코드·이름·업권)에서 온다.
+    inst = _intl.build_all()
+    m = inst[_intl.INST_MASTER_INTL.name]
+    if code not in set(m["institution_code"]):
+        row = {
+            "institution_code": code, "name_ko": led["institution_label"],
+            "name_en": led.get("institution_label_en"),
+            "institution_type": led.get("institution_type", "증권"),
+            "region": "국내", "country": "KR", "currency": "KRW", "is_domestic": True,
+            "regulatory_regime": "금융투자업규정 (순자본비율)", "size_tier": None,
+            "seed_offset": 0, "data_origin": led.get("data_origin", "외부공시"),
+            "evidence_status": "원문확인",
+            "note": "익스포져 원장 산출이 귀속되는 기관이다. 실명은 미기재이다.",
+        }
+        inst[_intl.INST_MASTER_INTL.name] = pd.concat(
+            [m, pd.DataFrame([row], columns=list(m.columns))], ignore_index=True)
+    return Studio(asof=asof, run_id=run_id, digest=run.fingerprint, tables=tables,
+                  iv_request=case.request, iv_gate=gate,
+                  institution_code=code, institution_source=INSTITUTION_FROM_RUN,
+                  inst_tables=inst, seed="-")

@@ -31,7 +31,6 @@ from risk_lib.ui_studio.req_trace_clr import coverage as _clr_coverage
 from risk_lib.ui_studio.req_trace_air import build_trace as _air_rows
 from risk_lib.ui_studio.req_trace_air import coverage as _air_coverage
 from risk_lib import climate_geo as _geo
-from risk_lib import ncr_disclosure as _ncrd
 from risk_lib.ui_studio.studio import DEMO_PROMPTS, DEMO_QUERIES, Studio
 
 PREVIEW_ROWS = 12
@@ -711,6 +710,56 @@ SECTION_KEYS = ("kpis", "executive", "plans", "proposals", "forms", "independent
                 "adjustments", "limits", "limits_full", "reverse_stress", "macro",
                 "alm", "sim", "lex", "irb", "climate")
 
+_ADJ_LABELS = {
+    "adjustment_id": "조정 식별자", "figure_id": "대상 수치",
+    "label": "항목", "base_value": "엔진 산출값",
+    "adjusted_value": "조정 후 값", "delta": "조정폭",
+    "reason": "사유", "evidence_ref": "증빙 참조",
+    "requester": "요청자", "approver": "승인자",
+    "expires_on": "만료일", "status": "상태"}
+_LIMIT_LABELS = {
+    "limit": "한도명", "dimension": "차원", "bucket": "구간",
+    "exposure": "익스포저", "threshold": "한도액",
+    "utilisation": "소진율", "severity": "심각도"}
+
+
+def _independent_dict(s: Studio) -> dict:
+    """상시 독립검증(3선) 부문. 요청 원장(val_independent_request)과 요청 패키지에서 읽는다."""
+    r = s.tables["val_independent_request"].iloc[0]
+    return {
+        "status": str(r["status"]),
+        "reason": str(r["reason"]),
+        "request_id": str(r["request_id"]),
+        "requested_to": str(r["requested_to"]),
+        "branch": str(r["branch"]),
+        "n_targets": int(r["n_recalc_targets"]),
+        "self_validation": " · ".join(
+            f"{k} {v}" for k, v in sorted(
+                (s.iv_request.self_validation if s.iv_request else {}).items())),
+        "assumptions": list(s.iv_request.known_assumptions) if s.iv_request else [],
+    }
+
+
+def _ledger_sections(s: Studio) -> dict:
+    """산출(result) 없이 원장만 실린 스냅샷의 화면 부문.
+
+    result 에서만 계산되는 부문은 비운다. 화면은 기관과 무관하게 같은 함수로 그리고,
+    비어 있는 부문과 실리지 않은 원장은 모든 기관에 같은 미탑재 표기를 낸다.
+    독립검증(3선) 부문은 원장에서 읽으므로 그대로 싣는다.
+    """
+    def empty(labels: dict, limit: int) -> dict:
+        return _frame(pd.DataFrame(columns=list(labels)), limit, labels=labels)
+
+    return {
+        "kpis": [], "executive": None, "plans": [], "proposals": [], "forms": [],
+        "independent": _independent_dict(s),
+        "adjustments": empty(_ADJ_LABELS, 100),
+        "limits": empty(_LIMIT_LABELS, 200),
+        "limits_full": empty(_LIMIT_LABELS, 60),
+        "reverse_stress": None, "macro": None, "alm": None, "sim": None,
+        "lex": None, "irb": None, "climate": None,
+    }
+
 
 def _sections(s: Studio) -> dict:
     t = s.tables
@@ -794,35 +843,12 @@ def _sections(s: Studio) -> dict:
         "plans": plans,
         "proposals": proposals,
         "forms": forms,
-        "independent": {
-            "status": str(t["val_independent_request"]["status"].iloc[0]),
-            "reason": str(t["val_independent_request"]["reason"].iloc[0]),
-            "request_id": str(t["val_independent_request"]["request_id"].iloc[0]),
-            "requested_to": str(t["val_independent_request"]["requested_to"].iloc[0]),
-            "branch": str(t["val_independent_request"]["branch"].iloc[0]),
-            "n_targets": int(t["val_independent_request"]["n_recalc_targets"].iloc[0]),
-            "self_validation": " · ".join(
-                f"{k} {v}" for k, v in sorted(
-                    (s.iv_request.self_validation if s.iv_request else {}).items())),
-            "assumptions": list(s.iv_request.known_assumptions) if s.iv_request else [],
-        },
-        "adjustments": _frame(_adj_frame(s), 100, labels={
-            "adjustment_id": "조정 식별자", "figure_id": "대상 수치",
-            "label": "항목", "base_value": "엔진 산출값",
-            "adjusted_value": "조정 후 값", "delta": "조정폭",
-            "reason": "사유", "evidence_ref": "증빙 참조",
-            "requester": "요청자", "approver": "승인자",
-            "expires_on": "만료일", "status": "상태"}),
-        "limits": _frame(s.result.limits, 200, labels={
-            "limit": "한도명", "dimension": "차원", "bucket": "구간",
-            "exposure": "익스포저", "threshold": "한도액",
-            "utilisation": "소진율", "severity": "심각도"}),
+        "independent": _independent_dict(s),
+        "adjustments": _frame(_adj_frame(s), 100, labels=_ADJ_LABELS),
+        "limits": _frame(s.result.limits, 200, labels=_LIMIT_LABELS),
         "limits_full": _frame(
             s.result.limits_full if s.result.limits_full is not None
-            else s.result.limits, 60, labels={
-                "limit": "한도명", "dimension": "차원", "bucket": "구간",
-                "exposure": "익스포저", "threshold": "한도액",
-                "utilisation": "소진율", "severity": "심각도"}),
+            else s.result.limits, 60, labels=_LIMIT_LABELS),
         "reverse_stress": _reverse_dict(s),
         "macro": _macro_dict(s),
         "alm": _alm_dict(s),
@@ -841,7 +867,15 @@ def sections_for(s: Studio) -> dict:
 def _payload(s: Studio) -> dict:
     t = s.tables
     spec_by_name = {sp.name: sp for sp in cat.ALL_TABLES}
-    secs = s.sections if s.sections is not None else _sections(s)
+    secs = (s.sections if s.sections is not None
+            else _sections(s) if s.result is not None else _ledger_sections(s))
+
+    def tbl(name: str) -> pd.DataFrame:
+        """실리지 않은 원장은 카탈로그 컬럼만 있는 0행 원장이다. 화면 구성은 같고 행만 없다."""
+        df = t.get(name)
+        if isinstance(df, pd.DataFrame):
+            return df
+        return pd.DataFrame(columns=list(spec_by_name[name].column_names))
 
     catalog_rows = []
     for sp in cat.ALL_TABLES:
@@ -862,7 +896,7 @@ def _payload(s: Studio) -> dict:
     # 있어야 한다. 전량을 실으면 파일이 감당이 안 되므로 상한을 두되,
     # **모집단 건수를 함께 남겨** 잘린 사실이 화면에 드러나게 한다.
     views_meta, data = {}, {}
-    fp = t["ui_field_policy"]
+    fp = tbl("ui_field_policy")
     policy_by_view: dict[str, list[dict]] = {}
     for _, r in fp.iterrows():
         policy_by_view.setdefault(str(r["view_id"]), []).append({
@@ -870,7 +904,7 @@ def _payload(s: Studio) -> dict:
             "permitted": bool(r["permitted"]), "masking": str(r["masking"]),
             "min_aggregation": int(r["min_aggregation"]),
         })
-    for _, v in t["ui_view"].iterrows():
+    for _, v in tbl("ui_view").iterrows():
         vid = str(v["view_id"])
         tref = v["table_ref"]
         if not isinstance(tref, str) or tref not in t:
@@ -907,8 +941,8 @@ def _payload(s: Studio) -> dict:
         "executive": secs["executive"],
         "catalog": catalog_rows,
         "previews": previews,
-        "views": _frame(t["ui_view"], 10_000, table="ui_view"),
-        "field_policy": _frame(t["ui_field_policy"], 10_000, table="ui_field_policy"),
+        "views": _frame(tbl("ui_view"), 10_000, table="ui_view"),
+        "field_policy": _frame(tbl("ui_field_policy"), 10_000, table="ui_field_policy"),
         "view_meta": views_meta,
         "data": data,
         "demo_queries": [
@@ -922,22 +956,22 @@ def _payload(s: Studio) -> dict:
         "plans": secs["plans"],
         "proposals": secs["proposals"],
         "forms": secs["forms"],
-        "form_checks": _frame(t["reg_form_check"], 200, table="reg_form_check"),
-        "agents": _frame(t["agent_registry"], 100, table="agent_registry"),
-        "activity": _frame(t["agent_activity"], 100, table="agent_activity"),
-        "killswitch": _frame(t["agent_killswitch"], 50, table="agent_killswitch"),
-        "evidence_nodes": _frame(t["gov_evidence_node"], 50, table="gov_evidence_node"),
-        "evidence_edges": _frame(t["gov_evidence_edge"], 50, table="gov_evidence_edge"),
-        "approvals": _frame(t["gov_approval"], 100, table="gov_approval"),
-        "changes": _frame(t["chg_change_request"], 50, table="chg_change_request"),
-        "change_impacts": _frame(t["chg_impact_map"], 200, table="chg_impact_map"),
-        "change_tests": _frame(t["chg_regression_test"], 100, table="chg_regression_test"),
-        "reconciliation": _frame(t["rdm_reconciliation"], 50, table="rdm_reconciliation"),
-        "contracts": _frame(t["rdm_source_contract"], 50, table="rdm_source_contract"),
-        "canonical_map": _frame(t["rdm_canonical_map"], 200, table="rdm_canonical_map"),
-        "validation": _frame(t["val_check"], 400, table="val_check"),
+        "form_checks": _frame(tbl("reg_form_check"), 200, table="reg_form_check"),
+        "agents": _frame(tbl("agent_registry"), 100, table="agent_registry"),
+        "activity": _frame(tbl("agent_activity"), 100, table="agent_activity"),
+        "killswitch": _frame(tbl("agent_killswitch"), 50, table="agent_killswitch"),
+        "evidence_nodes": _frame(tbl("gov_evidence_node"), 50, table="gov_evidence_node"),
+        "evidence_edges": _frame(tbl("gov_evidence_edge"), 50, table="gov_evidence_edge"),
+        "approvals": _frame(tbl("gov_approval"), 100, table="gov_approval"),
+        "changes": _frame(tbl("chg_change_request"), 50, table="chg_change_request"),
+        "change_impacts": _frame(tbl("chg_impact_map"), 200, table="chg_impact_map"),
+        "change_tests": _frame(tbl("chg_regression_test"), 100, table="chg_regression_test"),
+        "reconciliation": _frame(tbl("rdm_reconciliation"), 50, table="rdm_reconciliation"),
+        "contracts": _frame(tbl("rdm_source_contract"), 50, table="rdm_source_contract"),
+        "canonical_map": _frame(tbl("rdm_canonical_map"), 200, table="rdm_canonical_map"),
+        "validation": _frame(tbl("val_check"), 400, table="val_check"),
         "independent": secs["independent"],
-        "independent_targets": _frame(t["val_independent_target"], 50, table="val_independent_target"),
+        "independent_targets": _frame(tbl("val_independent_target"), 50, table="val_independent_target"),
         # v9.6.0 업무요건 추적. 증빙 참조는 tests/test_req_trace.py 가 실재를
         # 검증한다. 여기 실리는 것은 주장 목록이 아니라 검사를 통과한 목록이다.
         "req_trace": {"coverage": _req_coverage(), "rows": _req_rows()},
@@ -983,191 +1017,6 @@ def _payload(s: Studio) -> dict:
             "double_counting": _com.check_no_double_counting(),
         },
         "domains": sorted({r["product"] for r in catalog_rows}),
-    }
-
-
-# ---------------------------------------------------------------- 금융투자업자(NCR) 기관
-#
-# 외부공시로 만든 익스포져 원장 기관(risk_lib.ncr_exposure)은 은행 파이프라인 실행이 없다.
-# 그래도 선택기에서는 은행 실행과 같은 자리(기관 → 기준일 → payload)에 싣는다. payload 의
-# meta.regime 이 'NCR' 이면 화면은 NCR 화면 묶음으로 그리고 은행 원장이 필요한 화면은
-# '해당 없음'을 적는다. 값은 엔진 산출 그대로이며 화면은 다시 계산하지 않는다.
-
-def _rows_frame(columns: list[str], rows: list[list]) -> dict:
-    """화면이 지은 컬럼명(한국어)의 표. 원장 카탈로그 밖이라 table·labels 가 없다."""
-    return {"table": None, "columns": columns, "labels": None,
-            "rows": [[_cell(v) for v in r] for r in rows],
-            "total": len(rows), "shown": len(rows)}
-
-
-def _df_rows(df: pd.DataFrame, cols: dict[str, str]) -> dict:
-    sub = df[list(cols)]
-    return _rows_frame(list(cols.values()), sub.values.tolist())
-
-
-_NCRX_ROW_COLS = {
-    "id": "행 ID", "bs_section": "재무상태표 대분류", "account": "계정과목", "label": "내역",
-    "side": "구분", "ccy": "통화", "amount": "금액", "treatment": "처리", "item": "서식 항목",
-    "method": "산식", "rule": "위험값 규칙", "rv": "위험값", "risk": "위험액",
-    "counterparty": "거래상대방", "basis": "근거", "assumption": "가정", "evidence": "출처",
-    "note": "비고"}
-
-
-def ncr_master_frame(cases) -> pd.DataFrame:
-    """NCR 원장 기관의 기관 원장 행. 값은 원장 머리(기관코드·이름·업권·등록 경로)에서 온다."""
-    rows, seen = [], set()
-    for c in cases:
-        led = c.run.ledger
-        code = led["institution_code"]
-        if code in seen:
-            continue
-        seen.add(code)
-        rows.append({
-            "institution_code": code, "name_ko": led["institution_label"],
-            "name_en": led.get("institution_label_en"),
-            "institution_type": led.get("institution_type", "증권"),
-            "region": "국내", "country": "KR", "currency": "KRW", "is_domestic": True,
-            "regulatory_regime": "금융투자업규정 (순자본비율)", "size_tier": None,
-            "seed_offset": 0, "data_origin": led.get("data_origin", "외부공시"),
-            "evidence_status": "원문확인",
-            "note": ("외부 공시(업무보고서·검토보고서)로 만든 익스포져 원장으로 순자본비율만 "
-                     "산출한다. 은행 파이프라인(BIS·LCR·IRRBB) 산출은 없다. 실명은 싣지 않는다."),
-        })
-    return pd.DataFrame(rows, columns=list(_intl.INST_MASTER_INTL.column_names))
-
-
-def _payload_ncr(case, master: dict | None = None) -> dict:
-    """익스포져 원장 기관 한 곳의 화면 payload (ncr_exposure.ExposureCase)."""
-    from risk_lib import ncr_exposure as _x
-    run, led = case.run, case.run.ledger
-    n = run.result
-    recon = case.recon
-    r_ncr = recon[recon["항목"] == "순자본비율"].iloc[0]
-    noc_items = recon[recon["구분"].isin(["차감", "가산", "영업용순자본"])]
-    disc = run.disclosure["disclosed"]
-    frames = {
-        "noc": _rows_frame(
-            ["구분", "항목", "산출", "공시", "차이", "판정"],
-            [["순재산액", "B/S상 순재산액", float(n.noc.net_worth), float(disc["net_worth"]),
-              float(n.noc.net_worth) - float(disc["net_worth"]),
-              "일치" if abs(float(n.noc.net_worth) - float(disc["net_worth"])) <= 0.5
-              else "차이"]]
-            + noc_items[["구분", "항목", "산출", "공시", "차이", "판정"]].values.tolist()),
-        "recon": _df_rows(recon, {c: c for c in
-                                  ["구분", "항목", "단위", "산출", "공시", "차이", "판정", "원인"]}),
-        "exposure": _df_rows(run.rows, _NCRX_ROW_COLS),
-        "bs_tie": _df_rows(case.tie, {c: c for c in ["대분류", "원장 합", "재무상태표", "차이"]}),
-        "treatment": _df_rows(_x.treatment_summary(run),
-                              {c: c for c in ["구분", "금액", "위험액", "행수"]}),
-        "fx": _df_rows(run.fx_positions, {"ccy": "통화", "id": "행 ID", "label": "내역",
-                                          "signed_amount": "포지션(자산 +, 부채 -)",
-                                          "basis": "근거"}),
-        "calibration": _df_rows(case.register, {"id": "행 ID", "label": "내역", **{
-            c: c for c in case.register.columns if c not in ("id", "label")}}),
-        "checks": _rows_frame(
-            ["체크명", "판정", "상세"],
-            [[c.name, c.status, str(c.detail)] for c in case.report.checks]),
-        "targets": _rows_frame(
-            ["재계산 대상", "설명", "값", "근거"],
-            [[t["key"], t["korean"], t["value"], t["citation"]]
-             for t in case.request.recalc_targets]),
-    }
-    opin = led["operational_risk"]
-    _, lic = _x.required_capital(led["licenses"])
-    legal_min = float(lic["minimum_capital"].sum())
-    frames["operational"] = _rows_frame(
-        ["항목", "금액", "근거"],
-        [["법정자본금 (인가업무 최저자기자본 합계)", legal_min, "인가업무 " + ", ".join(led["licenses"])],
-         ["가. 법정자본금의 10%", legal_min * 0.10, "금융투자업규정 제3-23조"],
-         ["나. 영업별 영업이익 기준 금액", float(opin.get("business_line_amount") or 0.0),
-          opin.get("note", "")],
-         ["등급 조정", float(opin.get("grade_adjustment") or 0.0), "경영실태평가 등급 반영분"],
-         ["집합투자재산 위험액", float(opin.get("collective_investment_risk") or 0.0), ""],
-         ["운영위험액", float(n.risk.operational_risk), "max(가, 나) + 조정"]])
-    una = run.rows[(run.rows["treatment"] == "미배정") & (run.rows["side"] == "자산")]
-    market_rows = [[k, v, float(run.disclosure["market_risk_items"].get(k, 0.0))]
-                   for k, v in run.market_items.items()]
-    credit_rows = [[k, v, float(run.disclosure["credit_risk_items"].get(k, 0.0))]
-                   for k, v in run.credit_items.items()]
-    pos = run.fx_positions
-    net = pos.groupby("ccy")["signed_amount"].sum() if len(pos) else pd.Series(dtype=float)
-    fx_long, fx_short = float(net[net > 0].sum()), float(-net[net < 0].sum()) + 0.0
-    frames["fx_net"] = _rows_frame(
-        ["통화", "순포지션", "방향", "행수"],
-        [[k, float(v), "순매입" if v > 0 else "순매도", int((pos["ccy"] == k).sum())]
-         for k, v in net.items()]
-        + [["순매입 합계", fx_long, "", None], ["순매도 합계", fx_short, "", None],
-           ["외환위험액 (큰 쪽 × 8%)", float(run.market_items.get("외환위험액", 0.0)), "", None]])
-    frames["market_items"] = _rows_frame(
-        ["항목", "산출", "공시", "차이"], [r + [r[1] - r[2]] for r in market_rows])
-    frames["credit_items"] = _rows_frame(
-        ["항목", "산출", "공시", "차이"], [r + [r[1] - r[2]] for r in credit_rows])
-    s = case.report.controls_summary()
-    val = pd.DataFrame([{
-        "asof": led["asof"], "check_name": c.name, "status": c.status,
-        "detail": str(c.detail), "domain": "PRD-NCR",
-        "is_identity": bool(getattr(c, "is_identity", False)),
-        "blocks_approval": bool(getattr(c, "blocks_approval", False))}
-        for c in case.report.checks])
-    rec = next((x for x in _ncrd.case_summaries()
-                if x["label"] == led["institution_label"] and x["asof"] == led["asof"]), None)
-    lev = n.leverage
-    code = led["institution_code"]
-    mrow = {}
-    if master and master.get("rows"):
-        cols = master["columns"]
-        hit = next((r for r in master["rows"] if r[cols.index("institution_code")] == code), None)
-        if hit:
-            mrow = dict(zip(cols, hit))
-    n_rows = len(led["rows"])
-    return {
-        "meta": {
-            "asof": led["asof"], "run_id": _x.run_identifier(led), "digest": run.fingerprint,
-            "institution_code": code, "seed": "-", "regime": "NCR",
-            "n_tables": len(frames), "n_columns": sum(len(f["columns"]) for f in frames.values()),
-            "n_rows": n_rows, "label": led["institution_label"],
-            "label_en": led.get("institution_label_en") or led["institution_label"],
-            "data_origin": led.get("data_origin", "외부공시"),
-        },
-        "institution": {"code": code, "master_row": mrow, "profile_row": {},
-                        "tables": ({"inst_master": master} if master else {})},
-        "validation": _frame(val, 400, table="val_check"),
-        "independent": {
-            # 사유에 응답 파일 경로를 싣지 않는다 (대외 화면에 저장소 경로가 남는다)
-            "status": case.gate.status,
-            "reason": (f"{case.request.requested_to} 응답 없음"
-                       if case.gate.status == "응답대기" else case.gate.reason),
-            "request_id": case.request.request_id,
-            "requested_to": case.request.requested_to, "branch": case.request.branch,
-            "n_targets": len(case.request.recalc_targets),
-            "self_validation": " · ".join(f"{k} {int(s.get(k, 0))}"
-                                          for k in ("PASS", "WARN", "FAIL")),
-            "assumptions": list(case.request.known_assumptions),
-        },
-        "view_meta": {}, "data": {}, "previews": {}, "forms": [], "catalog": [],
-        "ncr": {
-            "headline": {
-                "ncr": float(n.ncr), "ncr_disclosed": float(r_ncr["공시"]) / 100.0,
-                "ncr_gap_pp": float(r_ncr["차이"]), "action": n.action,
-                "net_worth": float(n.noc.net_worth),
-                "noc": float(n.noc.net_operating_capital),
-                "total_deduction": float(n.noc.total_deduction),
-                "total_addition": float(n.noc.total_addition),
-                "market": float(n.risk.market_risk), "credit": float(n.risk.credit_risk),
-                "operational": float(n.risk.operational_risk),
-                "total_risk": float(n.risk.total), "required_capital": float(n.required_capital),
-                "surplus": float(n.surplus),
-                "leverage": float(lev.ratio) if lev is not None else None,
-                "matched": int((recon["판정"] == "일치").sum()), "n_recon": int(len(recon)),
-                "calibration_share": float(_x.calibration_share(run, case.register)),
-                "n_rows": n_rows,
-                "unassigned": float(una["amount"].sum()),
-            },
-            "frames": frames,
-            "derivatives": led.get("derivatives"),
-            "sources": list(led.get("sources", [])),
-            "disclosure_recalc": rec,
-        },
     }
 
 
@@ -1991,6 +1840,9 @@ function TC(n,unit){
   const s=(typeof n==='number')?n.toLocaleString():String(n);
   return LANG==='ko'?(s+unit):(s+' '+T(unit));
 }
+/* 문장 가운데에 원장 이름이 끼는 안내문('원장 X 이 payload에 없다'). 틀을
+   카탈로그에서 옮기고 {} 자리에 값을 넣는다. 값(원장 이름)은 옮기지 않는다. */
+function TF(tpl,v){return T(tpl).replace('{}',v)}
 
 /* el() 이 텍스트를 옮기는 자리는 **코드가 지은 이름**뿐이다. 표의 셀(td)과
    원장 컬럼 머리(th)는 손대지 않는다. 원장 값을 옮기면 화면의 이름과 원장의
@@ -5142,9 +4994,9 @@ function geoPanel(root,layers,exposure){
 }
 
 function climateOverview(root){
+  root.appendChild(el('p','lead','전환·물리적 위험의 ECL 상승분, NGFS 자본 경로, 시나리오 카탈로그, ICAAP 인벤토리의 기후 항목, 요건 커버리지를 한 화면에서 본다.'));
   if(!clrGate(root))return;
   const C=D.climate,K=C.capital,Q=D.req_trace_clr.coverage;
-  root.appendChild(el('p','lead','전환·물리적 위험의 ECL 상승분, NGFS 자본 경로, 시나리오 카탈로그, ICAAP 인벤토리의 기후 항목, 요건 커버리지를 한 화면에서 본다.'));
   if(D.geo){
     const two=rawEl('div','geo2');
     const gc=el('div','card');gc.appendChild(el('h3',null,'세계 기후리스크 지도 (지구본 히트맵)'));
@@ -5209,9 +5061,9 @@ function climateOverview(root){
 }
 
 function climateTransition(root){
+  root.appendChild(el('p','lead','탄소가격이 부문별 PD 를 올리고 그만큼 ECL 이 오른다. 시나리오 셋 × 시계 둘(2030·2050)의 상승분, 고른 시나리오의 부문 분해, NGFS 탄소가격 경로를 본다.'));
   if(!clrGate(root))return;
   const C=D.climate,K=C.capital;
-  root.appendChild(el('p','lead','탄소가격이 부문별 PD 를 올리고 그만큼 ECL 이 오른다. 시나리오 셋 × 시계 둘(2030·2050)의 상승분, 고른 시나리오의 부문 분해, NGFS 탄소가격 경로를 본다.'));
   const c1=el('div','card');c1.appendChild(el('h3',null,'시나리오·시계별 ECL 상승분'));
   c1.appendChild(bars(C.transition.map(l=>({label:clrShort(l),value:l.uplift})),{fmt:fmtMoney}));
   root.appendChild(c1);
@@ -5220,9 +5072,9 @@ function climateTransition(root){
 }
 
 function climatePhysical(root){
+  root.appendChild(el('p','lead','재해강도가 부문별 LGD 를 올리고 그만큼 ECL 이 오른다. 경로 셋의 상승분, 고른 경로의 부문 분해, NGFS 재해강도 경로를 본다.'));
   if(!clrGate(root))return;
   const C=D.climate,K=C.capital;
-  root.appendChild(el('p','lead','재해강도가 부문별 LGD 를 올리고 그만큼 ECL 이 오른다. 경로 셋의 상승분, 고른 경로의 부문 분해, NGFS 재해강도 경로를 본다.'));
   const c1=el('div','card');c1.appendChild(el('h3',null,'경로별 ECL 상승분'));
   c1.appendChild(hbars(C.physical.map(l=>({label:clrLegLabel(l),value:l.uplift,sub:l.narrative})),{}));
   root.appendChild(c1);
@@ -5234,9 +5086,9 @@ function climatePhysical(root){
 }
 
 function climateCapital(root){
+  root.appendChild(el('p','lead','NGFS 시나리오 셋을 2030년부터 2060년까지 5년 간격으로 밀어 보통주자본비율 경로를 그린다. 탄소가격이 PD 를, 재해강도가 LGD 를 올려 ECL 증분만큼 자본이 줄고 RWA 가 는다. 요구선은 최저비율에 버퍼를 더한 값이다.'));
   if(!clrGate(root))return;
   const K=D.climate.capital,f=K.path,i=frameIdx(f);
-  root.appendChild(el('p','lead','NGFS 시나리오 셋을 2030년부터 2060년까지 5년 간격으로 밀어 보통주자본비율 경로를 그린다. 탄소가격이 PD 를, 재해강도가 LGD 를 올려 ECL 증분만큼 자본이 줄고 RWA 가 는다. 요구선은 최저비율에 버퍼를 더한 값이다.'));
   const scen=[...new Set(f.rows.map(r=>r[i.scenario]))];
   const years=[...new Set(f.rows.map(r=>r[i.year]))];
   const at=(sc,y)=>f.rows.find(r=>r[i.scenario]===sc&&r[i.year]===y);
@@ -6066,7 +5918,7 @@ function wireExecLinks(scope){
 
 function executiveReport(root){
   const E=D.executive;
-  if(!E){return}
+  if(!E){root.appendChild(el('div','note','경영진 요약이 payload에 없다'));return}
   const F=E.facts;
   const pct=v=>(v*100).toFixed(2)+'%';
   const pp=v=>(v>=0?'+':'')+v.toFixed(3)+'%p';
@@ -7059,6 +6911,7 @@ function macroMonitor(root){
 /* ---- 역스트레스 ---- */
 function reverseStress(root){
   const r=D.reverse_stress;
+  if(!r){root.appendChild(el('div','note','역스트레스 산출이 payload에 없다'));return}
   const g=el('div','grid');
   [['대상 지표',r.metric.toUpperCase()+' 비율',''],
    ['임계 비율',(r.target_ratio*100).toFixed(2)+'%',''],
@@ -7102,6 +6955,7 @@ function codeScope(root){
   function draw(){
     pane.innerHTML='';
     if(mode.value==='account'){
+      if(!almHas(pane,['rdm_account_master','crm_code_scope','alm_code_scope']))return;
       const am=D.data['rdm_account_master'],ai=frameIdx(am);
       const cr=D.data['crm_code_scope'],ci=frameIdx(cr);
       const al=D.data['alm_code_scope'],li=frameIdx(al);
@@ -7139,6 +6993,7 @@ function codeScope(root){
       c.appendChild(srcMeta(am,'대상여부: crm_code_scope · alm_code_scope (규칙 파생)'));
       pane.appendChild(c);
     } else {
+      if(!almHas(pane,['rdm_product_master','mkt_code_scope','opr_code_scope']))return;
       const pm=D.data['rdm_product_master'],pi=frameIdx(pm);
       const mk=D.data['mkt_code_scope'],mi=frameIdx(mk);
       const op=D.data['opr_code_scope'],oi=frameIdx(op);
@@ -7445,7 +7300,7 @@ function almSources(names,note){
 function almHas(root,names){
   const miss=names.filter(n=>!almF(n));
   if(miss.length){const n=el('div','note bad');
-    n.textContent='원장 미탑재 '+miss.join(' · ')+'. 그림을 그리지 않는다.';
+    n.textContent=TF('원장 미탑재 {}. 그림을 그리지 않는다.',miss.join(' · '));
     root.appendChild(n)}
   return miss.length===0;
 }
@@ -10285,6 +10140,7 @@ function limitObligorIndex(){
 }
 function limitsScreen(root){
   const f=D.limits_full||D.limits;
+  if(!f||!f.rows.length){root.appendChild(el('div','note','한도 원장에 행이 없다. 그림을 그리지 않는다.'));return}
   const i=frameIdx(f);
   const dimLab=limitDimLabel();
   const lab=d=>dimLab[d]||d;
@@ -10984,7 +10840,7 @@ function calibrationSvg(pts){
 
 function modelValidationSchedule(root){
   const f=D.data['crm_model'];
-  if(!f)return;
+  if(!f){root.appendChild(el('div','note','원장 crm_model 이 payload에 없다'));return}
   const i=frameIdx(f);
   const rows=f.rows.slice().sort((a,b)=>
     String(a[i.next_due]).localeCompare(String(b[i.next_due])));
@@ -11083,7 +10939,7 @@ function modelCalibration(root){
 
 function modelRiskGovernance(root){
   const f=D.data['crm_model'];
-  if(!f)return;
+  if(!f){root.appendChild(el('div','note','원장 crm_model 이 payload에 없다'));return}
   const i=frameIdx(f);
   const TIER_REQ={1:['연 1회 독립검증','상시 성능 모니터링','이사회 보고 대상',
                      '챌린저 모형 유지'],
@@ -11319,7 +11175,7 @@ function institutions(root){
     const c=el('div','card');
     c.appendChild(el('h3',null,title));
     if(f){c.appendChild(table(f));c.appendChild(srcMeta(f))}
-    else c.appendChild(el('div','note','원장 '+name+' 이 payload에 없다'));
+    else c.appendChild(rawEl('div','note',TF('원장 {} 이 payload에 없다',name)));
     root.appendChild(c)});
 }
 
@@ -11503,7 +11359,7 @@ function screenOf(defs){
       const f=D.data[key];
       const c=el('div','card');c.appendChild(el('h3',null,title));
       if(f){c.appendChild(table(f));c.appendChild(srcMeta(f))}
-      else c.appendChild(el('div','note','원장 '+key+' 이 payload에 없다'));
+      else c.appendChild(rawEl('div','note',TF('원장 {} 이 payload에 없다',key)));
       root.appendChild(c)});
   };
 }
@@ -11540,7 +11396,7 @@ function ledgerFirst(tables,initial){
       head.appendChild(rawEl('h3',null,cur+(meta?' · '+meta.korean:'')));
       if(meta)head.appendChild(rawEl('div','meta',meta.product+' · '+meta.grain+' · PK '+meta.pk));
       sheet.appendChild(head);
-      if(!f){sheet.appendChild(el('div','note','원장 '+cur+' 이 payload에 없다'));return}
+      if(!f){sheet.appendChild(rawEl('div','note',TF('원장 {} 이 payload에 없다',cur)));return}
       const i=frameIdx(f);
       const isNum=f.columns.map((_,k)=>f.rows.some(r=>typeof r[k]==='number'));
       /* 같은 단위 그룹 안에서만 비례. 비율(1 이하)과 금액을 한 척도에 두지 않는다. */
@@ -12087,9 +11943,6 @@ function applyRun(next){
 
   D=next;
   paintChips();
-  paintFoot();
-  const fa=$('#foot-asof');if(fa)fa.textContent=D.meta.asof;
-  const fs=$('#foot-seed');if(fs)fs.textContent=String(D.meta.seed);
   repaintAll();
 }
 function setRun(a){
@@ -12286,252 +12139,6 @@ function wireTheme(){
   paintThemeButton(btn);
 }
 
-/* ---- 금융투자업자(NCR 체계) 기관 화면 ---------------------------------------
-   외부공시 익스포져 원장으로 산출한 기관(D.meta.regime==='NCR')은 은행 파이프라인 원장이
-   없다. 메뉴의 화면을 NCR 화면 묶음으로 그리고, 은행 원장이 필요한 화면은 '해당 없음'과
-   볼 화면을 적는다. 값은 payload(ncr_exposure 산출) 그대로이며 화면은 다시 계산하지 않는다.
-   표의 컬럼명은 화면이 지은 이름이라 옮기고, 셀 값(원장 문구)은 원문 그대로 둔다. */
-function isNcrRun(){return !!(D&&D.meta&&D.meta.regime==='NCR')}
-function ncrX(){return D.ncr||{}}
-function ncrF(name){return (ncrX().frames||{})[name]||{columns:[],rows:[],total:0,shown:0}}
-function ncrWon(v){return (v===null||v===undefined)?'-':Math.round(v).toLocaleString('ko-KR')}
-function ncrSub(f,pred){const rows=f.rows.filter(pred);
-  return {table:null,labels:null,columns:f.columns,rows:rows,total:rows.length,shown:rows.length}}
-function ncrCol(f,name){return f.columns.indexOf(name)}
-/* 위험액 화면은 판단에 쓰는 열만 보인다. 전 열은 집계 원장 화면에 있다. */
-function ncrPick(f,cols){const ks=cols.map(c=>f.columns.indexOf(c)).filter(k=>k>=0);
-  return {table:null,labels:null,columns:ks.map(k=>f.columns[k]),rows:f.rows.map(r=>ks.map(k=>r[k])),
-          total:f.total,shown:f.shown}}
-const NCR_RISK_COLS=['행 ID','내역','처리','서식 항목','거래상대방','통화','금액','산식','위험값 규칙','위험값','위험액','근거'];
-function ncrTile(g,lab,val,sub,tone){const t=rawEl('div','stat');
-  t.appendChild(rawEl('div','sl',T(lab)));
-  t.appendChild(rawEl('div','sv'+(tone?' '+tone:''),val));
-  if(sub)t.appendChild(rawEl('div','ss',sub));g.appendChild(t)}
-function ncrCard(title,child,note){const c=el('div','card');
-  c.appendChild(el('h3',null,title));if(child)c.appendChild(child);
-  if(note)c.appendChild(rawEl('div','meta',note));return c}
-function ncrLead(root,txt){root.appendChild(el('p','lead',txt))}
-function ncrName(){return LANG==='ko'?D.meta.label:D.meta.label_en}
-function ncrInstLine(root){const m=D.meta;
-  root.appendChild(rawEl('div','meta',[ncrName(),T('기준일')+' '+m.asof,T(m.data_origin),
-    T('개별 기준'),m.run_id].join(' · ')))}
-function ncrLinks(root,labels){const bar=el('div','toolbar');
-  labels.forEach(l=>{const b=el('button','btn',l);b.type='button';b.onclick=()=>gotoScreen(l);
-    bar.appendChild(b)});
-  root.appendChild(bar)}
-function ncrDiff(f,col){const k=ncrCol(f,col);return r=>(k>=0&&typeof r[k]==='number'&&Math.abs(r[k])>0.5)?'warn':null}
-function ncrVerdict(f){const k=ncrCol(f,'판정');return r=>(k>=0&&r[k]==='차이')?'warn':null}
-function ncrSign(v){return (v>=0?'+':'')+v.toFixed(2)+'%p'}
-function ncrNotes(root){const x=ncrX();
-  if((x.sources||[]).length)root.appendChild(rawEl('div','meta',T('원천')+': '+x.sources.join(' · ')));
-  root.appendChild(el('div','note','외부 공시로 만든 익스포져 원장입니다. 기관 내부 포지션 원장이 아니며, 공시가 말하지 않는 속성은 가정으로 두거나 공시 세부 합계에 맞춰 역산했습니다. 역산 행은 검증 화면의 역산 등록부에 기준값 민감도와 함께 있습니다.'))}
-function ncrHeadTiles(root){const h=ncrX().headline||{};
-  const g=rawEl('div','stats kstats');
-  ncrTile(g,'순자본비율',pctv(h.ncr,2),T('적기시정조치')+': '+T(h.action),h.action==='해당없음'?'good':'bad');
-  ncrTile(g,'공시 순자본비율',pctv(h.ncr_disclosed,2),T('차이')+' '+ncrSign(h.ncr_gap_pp),
-    Math.abs(h.ncr_gap_pp)<=1?'warn':'bad');
-  ncrTile(g,'영업용순자본',fmtMoney(h.noc),T('순재산액 - 차감 + 가산'));
-  ncrTile(g,'총위험액',fmtMoney(h.total_risk),T('시장 + 신용 + 운영'));
-  ncrTile(g,'필요유지자기자본',fmtMoney(h.required_capital),T('법정자본금의 70%'));
-  if(h.leverage!=null)ncrTile(g,'레버리지비율',pctv(h.leverage,2));
-  root.appendChild(g)}
-function ncrRiskBars(root){const h=ncrX().headline||{};
-  root.appendChild(hbars([{label:T('시장위험액'),value:h.market},{label:T('신용위험액'),value:h.credit},
-    {label:T('운영위험액'),value:h.operational}],{title:'총위험액 구성',share:true}))}
-function ncrGateLines(root){const iv=D.independent||{};
-  const c=el('div','card');c.appendChild(el('h3',null,'검증 두 층'));
-  c.appendChild(rawEl('div','mono',T('자체검증 (2선)')+'      '+(iv.self_validation||'-')));
-  c.appendChild(rawEl('div','mono',T('상시 독립검증 (3선)')+'  '+T(iv.status||'-')+' ('+(iv.request_id||'-')+')'));
-  c.appendChild(el('div','meta','게이트 fail-closed · 응답 없음 = 응답대기 · 결재 상신 차단'));
-  root.appendChild(c)}
-
-function ncrOverview(root){
-  const x=ncrX(),h=x.headline||{};
-  ncrLead(root,'익스포져 원장 행마다 시행세칙 별표 5 위험값을 적용해 시장·신용위험액을 내고, 운영위험액·영업용순자본과 합쳐 순자본비율을 산출했습니다. 공시 서식 금액과 항목별로 대사합니다.');
-  ncrInstLine(root);
-  ncrHeadTiles(root);
-  const f=el('div','card');f.appendChild(el('h3',null,'순자본비율 산식'));
-  f.appendChild(rawEl('div','mono','('+ncrWon(h.noc)+' - '+ncrWon(h.total_risk)+') / '+
-    ncrWon(h.required_capital)+' = '+pctv(h.ncr,4)));
-  f.appendChild(el('div','meta','(영업용순자본 - 총위험액) / 필요유지자기자본 · 금융투자업규정 제3-6조 · 제3-11조'));
-  root.appendChild(f);
-  ncrRiskBars(root);
-  ncrLinks(root,['시장','신용','운영','집계 원장','파생상품','검증']);
-  const noc=ncrF('noc');
-  root.appendChild(ncrCard('영업용순자본 (순재산액 - 차감 + 가산)',table(noc,{rowClass:ncrVerdict(noc)})));
-  const rc=ncrF('recon');
-  root.appendChild(ncrCard('공시 대사 (서식 항목별 산출 대 공시)',table(rc,{rowClass:ncrVerdict(rc)}),
-    h.matched+' / '+h.n_recon+' '+T('항목 일치')+'. '+
-    T('차이가 난 항목은 원인을 원장에 적었습니다. 금액은 0.5원, 비율은 공시 자릿수 반올림 폭 안이면 일치로 봅니다.')));
-  const dr=x.disclosure_recalc;
-  if(dr)root.appendChild(ncrCard('공시 서식 재계산 (교차확인)',
-    simpleTable(['항목','공시','Heimdall','차이','판정'],
-      dr.recon.map(r=>[T(r[0]),r[1],r[2],r[3],T(r[4])]),{numeric:true}),
-    T('공시 서식 금액을 그대로 넣은 재계산')+': '+pctv(dr.ncr,2)+' ('+dr.matched+'/'+dr.recon.length+' '+
-    T('일치')+'). '+T('익스포져 원장 산출과의 차이는 원장에서 공시 세부를 다시 만들 때 생긴 것이며 원인은 위 공시 대사 표에 있습니다.')));
-  root.appendChild(ncrCard('자산은 어디로 갔나 (처리 구분별)',table(ncrF('treatment')),
-    T('재무상태표 자산총계를 원장 행으로 나눠 차감·위험액·비대상으로 배정했습니다.')+' '+
-    T('미배정')+' '+fmtMoney(h.unassigned)));
-  ncrNotes(root);
-}
-function ncrSummary(root){
-  ncrLead(root,'금융투자업자 순자본비율 요약입니다. 수치는 익스포져 원장 산출이며 공시와의 차이와 원인은 NCR·건전성 화면에 있습니다.');
-  ncrInstLine(root);ncrHeadTiles(root);ncrRiskBars(root);ncrGateLines(root);
-  ncrLinks(root,['NCR·건전성','시장','신용','운영','집계 원장','검증']);
-}
-function ncrMarket(root){
-  const h=ncrX().headline||{};
-  ncrLead(root,'시장위험액은 주식·금리·외환·집합투자증권등 위험액의 합입니다. 주식과 집합투자증권은 원장 행 금액 × 위험값, 외환은 통화별 순포지션 합계 중 큰 쪽 × 8%입니다.');
-  ncrInstLine(root);
-  const mi=ncrF('market_items');
-  root.appendChild(hbars(mi.rows.map(r=>({label:T(r[0]),value:r[1],sub:T('공시')+' '+fmtMoney(r[2])})),
-    {title:'시장위험액 구성'}));
-  root.appendChild(ncrCard('시장위험액 항목별 산출 대 공시',table(mi,{rowClass:ncrDiff(mi,'차이')}),
-    T('시장위험액')+' '+ncrWon(h.market)+T('원')));
-  const ex=ncrF('exposure'),k=ncrCol(ex,'처리');
-  const mk=['주식위험액','금리위험액','집합투자증권등위험액'];
-  root.appendChild(ncrCard('시장위험액 원장 행',table(ncrPick(ncrSub(ex,r=>mk.indexOf(r[k])>=0),NCR_RISK_COLS)),
-    T('행 전 열(계정과목·가정·출처)은 집계 원장 화면에 있습니다.')));
-  root.appendChild(ncrCard('외환 순포지션 (통화별)',table(ncrF('fx_net'))));
-  root.appendChild(ncrCard('외환 포지션 원장 행 (자산 +, 부채 -)',table(ncrF('fx'))));
-  ncrDerivNote(root);
-}
-function ncrCredit(root){
-  const h=ncrX().headline||{};
-  ncrLead(root,'신용위험액은 익스포져 × 거래상대방 위험값(별표 5 표 13)입니다. 신용공여는 담보평가액의 50%를 뺀 금액에, 환매조건부매도는 담보증권 평가액에서 시장위험값과 매도액을 뺀 초과분에 위험값을 곱합니다. 적격금융기관 예금은 위험액을 산정하지 않습니다.');
-  ncrInstLine(root);
-  const ci=ncrF('credit_items');
-  root.appendChild(hbars(ci.rows.map(r=>({label:T(r[0]),value:r[1],sub:T('공시')+' '+fmtMoney(r[2])})),
-    {title:'신용위험액 구성'}));
-  root.appendChild(ncrCard('신용위험액 항목별 산출 대 공시',table(ci,{rowClass:ncrDiff(ci,'차이')}),
-    T('신용위험액')+' '+ncrWon(h.credit)+T('원')));
-  const ex=ncrF('exposure'),k=ncrCol(ex,'처리');
-  root.appendChild(ncrCard('신용위험액 원장 행',table(ncrPick(ncrSub(ex,r=>r[k]==='신용'),NCR_RISK_COLS)),
-    T('행 전 열(계정과목·가정·출처)은 집계 원장 화면에 있습니다.')));
-  ncrNotes(root);
-}
-function ncrOperational(root){
-  const h=ncrX().headline||{},op=ncrF('operational');
-  ncrLead(root,'운영위험액은 법정자본금의 10%와 영업별 영업이익 기준 금액 중 큰 금액에 조정분을 더합니다 (금융투자업규정 제3-23조). 영업별 3개 사업연도 영업이익이 공시되지 않아 영업이익 기준 금액은 공시값을 씁니다.');
-  ncrInstLine(root);
-  const g=rawEl('div','stats kstats');
-  ncrTile(g,'운영위험액',fmtMoney(h.operational),T('공시와 일치'),'good');
-  op.rows.slice(1,3).forEach(r=>ncrTile(g,r[0],fmtMoney(r[1])));
-  root.appendChild(g);
-  root.appendChild(ncrCard('운영위험액 산식',table(op)));
-  ncrNotes(root);
-}
-function ncrLedger(root){
-  const h=ncrX().headline||{},ex=ncrF('exposure');
-  ncrLead(root,'재무상태표 계정을 공시 표(투자매매 잔액, 타법인 출자현황, 투자자예탁금 예치현황)로 나눈 익스포져 원장 전량입니다. 행마다 처리 구분, 위험값 규칙, 근거(공시·가정·역산)가 있습니다.');
-  ncrInstLine(root);
-  root.appendChild(ncrCard('재무상태표 대사 (원장 자산 행 합 대 공시)',table(ncrF('bs_tie')),
-    T('차이가 0이어야 원장이 자산 전부를 담은 것입니다.')));
-  root.appendChild(ncrCard('처리 구분별 합계',table(ncrF('treatment'))));
-  const c=el('div','card');c.appendChild(el('h3',null,'익스포져 원장 전량'));
-  const bar=el('div','toolbar');
-  const mk=(lab,col)=>{const s=rawEl('select','sel');const k=ncrCol(ex,col);
-    const o0=rawEl('option',null,T(lab+': 전체'));o0.value='';s.appendChild(o0);
-    [...new Set(ex.rows.map(r=>r[k]))].filter(v=>v!=null).sort().forEach(v=>{
-      const o=rawEl('option',null,String(v));o.value=String(v);s.appendChild(o)});
-    bar.appendChild(s);return [s,k]};
-  const [s1,k1]=mk('처리','처리'),[s2,k2]=mk('근거','근거');
-  c.appendChild(bar);
-  const box=el('div');c.appendChild(box);
-  const meta=rawEl('div','meta');c.appendChild(meta);
-  const draw=()=>{box.innerHTML='';
-    const f=ncrSub(ex,r=>(!s1.value||String(r[k1])===s1.value)&&(!s2.value||String(r[k2])===s2.value));
-    box.appendChild(table(f));
-    meta.textContent=f.rows.length+' / '+h.n_rows+' '+T('행')};
-  s1.onchange=draw;s2.onchange=draw;draw();
-  root.appendChild(c);
-  ncrNotes(root);
-}
-function ncrReconcile(root){
-  const rc=ncrF('recon');
-  ncrLead(root,'서식 항목별 산출 대 공시 대사와 재무상태표 대사입니다. 차이가 난 항목은 원인을 원장에 적고, 원인이 비면 자체검증이 실패로 막습니다.');
-  ncrInstLine(root);
-  root.appendChild(ncrCard('공시 대사 (서식 항목별 산출 대 공시)',table(rc,{rowClass:ncrVerdict(rc)})));
-  root.appendChild(ncrCard('재무상태표 대사 (원장 자산 행 합 대 공시)',table(ncrF('bs_tie'))));
-  root.appendChild(ncrCard('역산 등록부 (공시에 속성이 없어 공시 세부 합계에 맞춘 행)',table(ncrF('calibration'))));
-  ncrNotes(root);
-}
-function ncrForm(root){
-  const rc=ncrF('recon');
-  ncrLead(root,'업무보고서 순자본비율 서식 항목 순서로 익스포져 원장 산출과 공시를 나란히 둡니다. 제출 서식이 아니라 대사용 화면입니다.');
-  ncrInstLine(root);
-  root.appendChild(ncrCard('순자본비율 서식 (산출 대 공시)',table(rc,{rowClass:ncrVerdict(rc)})));
-  ncrGateLines(root);
-}
-function ncrDerivNote(root){
-  const dv=ncrX().derivatives;if(!dv)return;
-  root.appendChild(ncrCard('파생상품',null,T('장내파생 명목')+' '+ncrWon(dv.exchange_traded_notional)+' · '+
-    T('장외파생 명목')+' '+ncrWon(dv.otc_notional)+' · '+T('파생결합증권')+' '+ncrWon(dv.derivative_linked_securities)+
-    ' · '+T('근거')+' '+T(dv.basis)))}
-function ncrDerivatives(root){
-  const dv=ncrX().derivatives||{};
-  ncrLead(root,'파생상품 마스터·기초자산·넷팅집합 화면입니다. 이 기관은 공시 기준일에 파생상품 포지션이 없어 기초자산 내역도 없습니다.');
-  ncrInstLine(root);
-  const g=rawEl('div','stats kstats');
-  ncrTile(g,'장내파생 명목',ncrWon(dv.exchange_traded_notional),T('공시'),'good');
-  ncrTile(g,'장외파생 명목',ncrWon(dv.otc_notional),T('공시'),'good');
-  ncrTile(g,'파생결합증권',ncrWon(dv.derivative_linked_securities),T('공시'),'good');
-  ncrTile(g,'기초자산 내역',String((dv.underlyings||[]).length),T('해당 없음'));
-  root.appendChild(g);
-  if(dv.note)root.appendChild(ncrCard('공시 근거',rawEl('div',null,dv.note)));
-  ncrNotes(root);
-}
-function ncrValidation(root){
-  const iv=D.independent||{},ck=ncrF('checks');
-  ncrLead(root,'자체검증(2선)은 같은 코드·같은 가정으로 정합성과 규정 격자를 봅니다. 상시 독립검증(3선)은 적합성검증 팀이 시장·신용·운영위험액과 순자본비율을 독립 재계산합니다. 3선 응답 전에는 결재할 수 없습니다.');
-  ncrInstLine(root);
-  ncrGateLines(root);
-  const kp=ncrCol(ck,'판정');
-  root.appendChild(ncrCard('자체검증 (2선) 체크',table(ck,{rowClass:r=>r[kp]==='FAIL'?'bad':r[kp]==='WARN'?'warn':null})));
-  root.appendChild(ncrCard('상시 독립검증 (3선) 재계산 대상',table(ncrF('targets')),
-    T('요청')+' '+(iv.request_id||'-')+' · '+T(iv.requested_to||'')+' · '+T(iv.status||'-')));
-  root.appendChild(ncrCard('역산 등록부 (공시에 속성이 없어 공시 세부 합계에 맞춘 행)',table(ncrF('calibration')),
-    T('총위험액 중 역산 행에 기대는 위험액')+' '+pctv((ncrX().headline||{}).calibration_share,1)));
-  if((iv.assumptions||[]).length){const c=el('div','card');c.appendChild(el('h3',null,'3선이 도전할 가정'));
-    const ul=rawEl('ul');iv.assumptions.forEach(a=>ul.appendChild(rawEl('li',null,a)));c.appendChild(ul);root.appendChild(c)}
-}
-function ncrNotApplicable(root,label){
-  const c=el('div','card');
-  c.appendChild(el('h3',null,'해당 없음 (금융투자업자, 순자본비율 체계)'));
-  c.appendChild(rawEl('p',null,ncrName()+': '+T('이 화면은 은행 파이프라인 원장(BIS·RWA·ECL·ALM 등)이 필요합니다. 이 기관은 외부 공시로 만든 익스포져 원장으로 순자본비율만 산출합니다.')));
-  c.appendChild(el('div','meta','볼 화면'));
-  ncrLinks(c,['NCR·건전성','시장','신용','운영','집계 원장','파생상품','검증']);
-  root.appendChild(c);
-}
-/* 화면 라벨 → [NCR 화면 제목, 그리는 함수]. 여기 없는 화면은 '해당 없음'이고,
-   NCR_PASS 의 화면(기관 설정·메뉴 구조)은 은행과 같은 함수를 그대로 쓴다. */
-const NCR_VIEWS={
-  'NCR·건전성':['S · 순자본비율 (익스포져 원장 산출 · 공시 대사)',ncrOverview],
-  '종합보고서':['종합보고서 (순자본비율 · 위험액 · 검증 두 층)',ncrSummary],
-  '콕핏':['00 순자본비율 콕핏',ncrSummary],
-  '감독보고':['R · 순자본비율 서식 대사 (산출 대 공시)',ncrForm],
-  '시장':['C · 시장위험액 (주식 · 금리 · 외환 · 집합투자증권등)',ncrMarket],
-  '시장 RWA':['C · 시장위험액 (주식 · 금리 · 외환 · 집합투자증권등)',ncrMarket],
-  '신용':['B · 신용위험액 (익스포져 × 거래상대방 위험값)',ncrCredit],
-  '신용 RWA':['B · 신용위험액 (익스포져 × 거래상대방 위험값)',ncrCredit],
-  '운영':['D · 운영위험액 (제3-23조 산식)',ncrOperational],
-  '운영 RWA':['D · 운영위험액 (제3-23조 산식)',ncrOperational],
-  '집계 원장':['AGG · 익스포져 원장 전량 (재무상태표 대사 · 처리 구분)',ncrLedger],
-  '원천·계약':['A · 익스포져 원장 전량 (재무상태표 대사 · 처리 구분)',ncrLedger],
-  'DQ·대사':['A · 공시 대사 · 재무상태표 대사 · 역산 등록부',ncrReconcile],
-  '파생상품':['DRV · 파생상품 (보유 잔액과 기초자산)',ncrDerivatives],
-  '검증':['F · 검증 두 층, 자체검증(2선)과 상시 독립검증(3선)',ncrValidation],
-};
-const NCR_PASS=new Set(['기관 설정','메뉴 구조']);
-function ncrScreen(label,root,h){
-  const v=NCR_VIEWS[label];
-  if(v){h.textContent=T(v[0]);v[1](root)}
-  else ncrNotApplicable(root,label);
-}
-/* 꼬리말 고지. 은행 실행은 합성 포트폴리오 산출이고 NCR 기관은 외부 공시 원장 산출이다. */
-function paintFoot(){const a=$('#foot-syn'),b=$('#foot-ncr');
-  if(a)a.hidden=isNcrRun();if(b)b.hidden=!isNcrRun()}
-
 function boot(){
   const nav=$('nav'),main=$('main');
   wireLang();
@@ -12557,11 +12164,8 @@ function boot(){
       [...nav.querySelectorAll('button')].forEach(x=>x.classList.remove('on'));
       [...main.children].forEach(x=>x.classList.remove('on'));
       b.classList.add('on');s.classList.add('on');
-      if(!s.dataset.done){const h=el('h2',null,title);s.appendChild(h);
-        /* NCR 체계 기관은 NCR 화면 묶음으로 그린다 (은행 원장이 없다) */
-        if(!isNcrRun()){fn(s);insertSummary(label,s)}
-        else if(NCR_PASS.has(label))fn(s);
-        else ncrScreen(label,s,h);
+      if(!s.dataset.done){const h=el('h2',null,title);s.appendChild(h);fn(s);
+        insertSummary(label,s);
         helpTips(s);
         translateDom(s);
         s.dataset.done='1'}
@@ -12718,7 +12322,6 @@ function boot(){
      사람이 쓴 정지 사유를 화면이 갈아 치우면 기록이 사라진다. */
   rin.oninput=()=>{rin.dataset.touched='1'};
   paintStatic();
-  paintFoot();
 }
 boot();
 """
@@ -13028,7 +12631,7 @@ DEMO_SCREENS = [
 
 def render(studios: Studio | list[Studio], *, lang: str | None = None,
            primary_inst: str | None = None, public: bool = False,
-           demo: list[str] | None = None, ncr_cases=()) -> str:
+           demo: list[str] | None = None) -> str:
     """한 개 이상의 실행 스냅샷을 한 화면으로 그린다.
 
     lang="en" 이면 공개 배포용 영문 빌드다 (export_en): 국내(KR_*) 기관의 원장 값은
@@ -13043,25 +12646,20 @@ def render(studios: Studio | list[Studio], *, lang: str | None = None,
     기관 전환도 같은 성질이다. 실행을 (기관, 기준일)로 갈라 싣고 화면은 그
     사이를 오간다. 기관의 순서는 기관 원장 순서이며 기본 화면은 첫 기관의
     마지막 기준일이다.
-
-    ncr_cases 는 외부공시 익스포져 원장으로 산출한 금융투자업자 사례
-    (`ncr_exposure.case_runs()`)다. 은행 실행 뒤에 같은 선택기로 싣고, 기관 원장
-    표에는 그 원장 머리에서 만든 행을 덧붙인다 (은행 파이프라인 원장은 그대로다).
     """
     ss = [studios] if isinstance(studios, Studio) else list(studios)
     _order = {c: i for i, c in enumerate(_intl.institution_codes())}
     ss = sorted(ss, key=lambda x: (_order.get(x.institution_code, len(_order)),
                                    x.asof))
-    ncr_cases = list(ncr_cases or ())
-    master = None
-    if ncr_cases:
-        base = next((s.inst_tables.get(_intl.INST_MASTER_INTL.name) for s in ss
-                     if isinstance((s.inst_tables or {}).get(_intl.INST_MASTER_INTL.name),
-                                   pd.DataFrame)), None)
-        if base is None:
-            base = _intl.build_inst_master_intl()
-        master = _frame(pd.concat([base, ncr_master_frame(ncr_cases)], ignore_index=True),
-                        200, table=_intl.INST_MASTER_INTL.name)
+    # 기관 원장은 실린 실행 전부의 기관 원장을 합친 한 벌이다. 선택기는 지금 보는
+    # 실행의 기관 원장으로 옵션을 만들므로, 실행마다 다른 벌을 들면 어느 기관을
+    # 보고 있느냐에 따라 고를 수 있는 기관이 달라진다.
+    _mname = _intl.INST_MASTER_INTL.name
+    _masters = [s.inst_tables[_mname] for s in ss
+                if isinstance((s.inst_tables or {}).get(_mname), pd.DataFrame)]
+    master = (_frame(pd.concat(_masters, ignore_index=True)
+                     .drop_duplicates("institution_code", keep="first"), 200, table=_mname)
+              if _masters else None)
     insts: dict[str, dict[str, dict]] = {}
     tr = None
     if lang == "en":
@@ -13070,20 +12668,12 @@ def render(studios: Studio | list[Studio], *, lang: str | None = None,
     for s in ss:
         pl = _payload(s)
         if master is not None:
-            pl["institution"]["tables"][_intl.INST_MASTER_INTL.name] = master
+            pl["institution"]["tables"][_mname] = master
         if public:
             pl = _ex_scrub(pl)
         if tr is not None and not s.institution_code.startswith("KR"):
             pl = tr.walk(pl)
         insts.setdefault(s.institution_code, {})[s.asof] = pl
-    for c in ncr_cases:
-        led = c.run.ledger
-        pl = _payload_ncr(c, master)
-        if public:
-            pl = _ex_scrub(pl)
-        if tr is not None and not led["institution_code"].startswith("KR"):
-            pl = tr.walk(pl)
-        insts.setdefault(led["institution_code"], {})[led["asof"]] = pl
     if primary_inst is None:
         primary_inst = ss[0].institution_code    # 원장 순서의 첫 기관이 기본 화면
     if primary_inst not in insts:
@@ -13158,11 +12748,7 @@ if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)
     <span class="hchip">Read-only · PII Mask</span>
   </div>
   <span data-i18n>엔진 산출은 결정론적이며, 에이전트는 제안만 하고 승인은 사람이 한다.</span>
-  <span id="foot-syn"><span data-i18n>화면의 모든 값은 합성 포트폴리오에서</span> <code>run_pipeline(seed=<span
-  id="foot-seed">{m['seed']}</span>,
-  asof='<span id="foot-asof">{html.escape(primary)}</span>')</code><span
-  data-i18n>로 산출한 것이며 실제 기관 수치가 아니다.</span></span>
-  <span id="foot-ncr" hidden data-i18n>이 기관의 값은 외부 공시(업무보고서·검토보고서)로 만든 익스포져 원장에서 산출했으며, 공시와의 차이와 원인은 NCR·건전성 화면의 대사 표에 있다.</span>
+  <span data-i18n>화면의 모든 값은 실행 원장에서 엔진이 산출한 것이며 실제 기관 수치가 아니다.</span>
   <span data-i18n>에이전트는 신용등급·여신승인, PD·LGD·EAD 등 핵심 위험파라미터, ECL·충당금, RWA·BIS 비율, 감독제출·공시, 경영조치를 자동확정하지 않는다.</span>
   <br><span data-i18n>약어</span>: <span data-i18n>RDM(리스크데이터관리) · RWA(위험가중자산) · ECL(기대신용손실) · ALM(자산부채관리) · IRRBB(은행계정 금리리스크) · LCR(유동성커버리지비율) · NSFR(순안정자금조달비율) · IPV(독립가격검증) · SICR(신용위험 유의적 증가) · DQ(데이터품질) · AST(구문트리) · PSMOR(운영리스크 건전관리 원칙).</span>
 </footer>
