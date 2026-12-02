@@ -254,6 +254,6 @@ def test_kk_studio_carries_every_ncr_ledger_and_the_gate_bound_schedule(kk):
         assert s.name in st.tables, s.name
     s = _status(st.tables["ncr_calc_schedule"])
     assert s["NCR-S01"] == s["NCR-S02"] == "완료"
-    # 3선은 응답대기다. 게이트 뒤 단계는 완료가 되지 않는다.
-    assert st.tables["val_independent_request"]["status"].iloc[0] == "응답대기"
+    # 3선 17차 판정은 부적합이다 (IVR-6EDA357D894C). 게이트 뒤 단계는 완료가 되지 않는다.
+    assert st.tables["val_independent_request"]["status"].iloc[0] == kk.gate.status == "부적합"
     assert s["NCR-S03"] == s["NCR-S04"] == s["NCR-S05"] == s["NCR-S06"] == "미완료"

@@ -45,6 +45,7 @@ CLI_MODULES: list[tuple[str, str]] = [
     ("tools.ai_risk_criteria", "AI 리스크 업무요건 76건 → 적합성검증 기준 항목 원장 (원문 파싱·근거 실재성 강제)"),
     ("tools.gen_ai_risk_criteria", "AI 리스크 기준 항목 원장 생성기: 문서 세트 원문이 바뀌면 재실행"),
     ("tools.climate_recalc", "기후리스크 합성 사례 독립 재계산: 손실·재무·PD·EAD·ECL·RWA·자본 단계별 대사 (CLR-18-02)"),
+    ("tools.ncr_recalc", "순자본비율(NCR) 독립 재계산: 재수행·독립(규정 2018.1)·공시 서식, 역산 대체와 민감도"),
     ("tools.pd_cyclicality", "PD 설계 구분(TTC·PIT) 검증: 경기 민감도·시점 추종성·단일요인 변환"),
     ("tools.validation_trigger", "상시 모니터링 트리거 평가 → 검증 사례·검토 큐"),
     ("tools.validation_finding", "Finding 원장 (발견·원인·보완·재검증·종결 계보)"),

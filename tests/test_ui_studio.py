@@ -363,10 +363,8 @@ def test_ncr_institution_data_is_the_engine_output(studio, ncr_page):
     # 실리지 않은 원장은 비어 있고, 실린 원장 목록에 없다 (미탑재로 그린다)
     assert "rdm_exposure" not in kk["data"]
     assert not next(r for r in kk["catalog"] if r["name"] == "rdm_exposure")["materialised"]
-    # 응답 대기 사유는 은행과 같은 형식이며 실행 환경의 절대 경로가 없다
-    bank = d["insts"][studio.institution_code][studio.asof]
-    assert (kk["independent"]["reason"].split("(")[0]
-            == bank["independent"]["reason"].split("(")[0])
+    # 사유는 게이트 판정 그대로다 (17차 응답 뒤로 재계산 불일치). 실행 환경의 절대 경로가 없다
+    assert kk["independent"]["reason"] == c.gate.reason
     assert "/home/" not in json.dumps(kk, ensure_ascii=False)
 
 

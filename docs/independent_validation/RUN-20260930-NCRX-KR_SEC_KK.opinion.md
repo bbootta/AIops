@@ -1,0 +1,1 @@
+../../validation-team-agent/docs/independent_validation/RUN-20260930-NCRX-KR_SEC_KK.opinion.md

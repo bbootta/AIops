@@ -146,6 +146,7 @@ v2 CLI 는 v1 의 `python -m tools.*` 명령을 runpy 로 dispatch 하므로 v1 
 | `python -m tools.climate_recalc self-test / run` | 기후리스크 합성 사례 독립 재계산: 문서 참조계산기와 코드를 공유하지 않는 별도 구현으로 공표값 21건 대조. SAMPLE_ONLY |
 | `python -m tools.ai_risk_criteria list / report / norms / verify` | AI 리스크 요건 76건의 검증 기준 원장: 원문 지문(문서 manifest 대조)·요건·규칙 문장·근거원장 대조 + 근거 실재성 |
 | `python -m tools.gen_ai_risk_criteria --out <json>` | AI 리스크 기준 항목 원장 생성기: requirements.json·해설서에서 요건·챕터·근거원장을 파싱 (손으로 고치지 않는다) |
+| `python -m tools.ncr_recalc self-test / exposure / form / check-response` | 순자본비율(NCR) 독립 재계산: 2선 코드를 import 하지 않는 별도 구현. 재수행(2선 위험값), 독립(3선 규정표 2018.1, 역산 행 대체), 공시 서식 재계산의 3층과 차이 분해·민감도, 응답 대조 |
 | `python -m tools.pd_cyclicality demo / analyse / convert` | PD 설계 구분(TTC·PIT) 검증: 등급별 PD 경기 민감도, 등급 수준 시점 추종성, 단일요인 변환 왕복 |
 | `python -m tools.validation_trigger triggers / evaluate / queue` | 상시 모니터링 트리거 평가 → 검증 사례 생성·검토 큐 |
 | `python -m tools.validation_finding open / remediate / reverify / close / queue / lineage / blockers` | Finding 원장 — 재검증 없는 종결 차단·재발 시 중대도 상향 |

@@ -47,7 +47,8 @@
     "F-901",
     "F-A01",
     "F-E01",
-    "F-F02"
+    "F-F02",
+    "F-G05"
    ],
    "status": "live",
    "open_member": "F-E01",
@@ -55,7 +56,8 @@
     "ADV-CALC-06 (항등식 판별 — 정적 AST + 동적 변이)",
     "ADV-PROC-08 (통제의 적용 대상)",
     "risk_lib tests/test_form_structure.py (구조 회귀 — 2선)"
-   ]
+   ],
+   "open_note": "F-G05(17차)도 열림: NCR 공시 대사 자체검증(ncrx_ncr_vs_disclosure)이 역산 행 때문에 구조상 거의 항등이다"
   },
   {
    "pattern_id": "P-STALE",
