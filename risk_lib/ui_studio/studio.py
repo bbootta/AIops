@@ -282,6 +282,23 @@ def build_studio(result, portfolio, *, institution: str = "(기관명)") -> Stud
         _sub.loc[_sub["status"] == "approved", "status"] = "reviewed"
         tables["reg_submission"] = _sub
 
+    # ---- 기관 축 원장. 기관 선택기와 기관 설정 화면의 연결 원장이다.
+    # `tables` 와 섞지 않는다. 이 원장은 이 실행의 산출물이 아니라 전 기관을
+    # 담은 축 마스터라, 실행 원장에 섞으면 DQ·마감·기관귀속 판정이 그것까지
+    # 세게 된다.
+    from risk_lib import data_gen_intl as _intl
+    inst_tables = _intl.build_all()
+
+    # ---- 순자본비율 산정·보고 일정. 증빙이 산출·자체검증·3선 요청 원장이므로
+    # 그 뒤다. 대상 여부는 기관 원장의 업권·국가로 정한다 (은행은 해당없음).
+    from risk_lib import ncr_schedule as _ns
+    _m = inst_tables[_intl.INST_MASTER_INTL.name]
+    _row = _m[_m["institution_code"] == inst_code]
+    tables["ncr_calc_schedule"] = _ns.schedule_for(
+        tables, asof=asof,
+        institution_type=_row["institution_type"].iloc[0] if len(_row) else None,
+        country=_row["country"].iloc[0] if len(_row) else None)
+
     # ---- 실행 통제 원장 (마감·감사체인·보존·통합실행·AI 추적). 3선 요청·게이트
     # **뒤**여야 한다. 마감 CL-09·CL-10 의 증빙이 val_independent_request 이고
     # CL-10 은 그 status 열(게이트 상태)로 판정하므로, 앞에 두면 요청 원장이
@@ -289,18 +306,12 @@ def build_studio(result, portfolio, *, institution: str = "(기관명)") -> Stud
     from risk_lib.datamodel.materialize_ledgers import materialize_run_control
     tables.update(materialize_run_control(result, tables, run_id=run_id))
 
-    # ---- 기관 축 원장. 기관 선택기와 기관 설정 화면의 연결 원장이다.
-    # `tables` 와 섞지 않는다. 이 원장은 이 실행의 산출물이 아니라 전 기관을
-    # 담은 축 마스터라, 실행 원장에 섞으면 DQ·마감·기관귀속 판정이 그것까지
-    # 세게 된다.
-    from risk_lib import data_gen_intl as _intl
-
     studio = Studio(asof=asof, run_id=run_id, digest=digest, tables=tables,
                     built_forms=built, result=result,
                     iv_request=iv_request, iv_gate=iv_gate,
                     institution_code=inst_code,
                     institution_source=inst_source,
-                    inst_tables=_intl.build_all(), seed=_seed)
+                    inst_tables=inst_tables, seed=_seed)
 
     # ---- 조회계획 컴파일 + 실행
     plans, plan_results = [], {}
@@ -349,7 +360,8 @@ def build_studio_ncr(case) -> Studio:
     """익스포져 원장 기관(`ncr_exposure.ExposureCase`) 한 곳의 스냅샷.
 
     은행 파이프라인 산출(result)이 없으므로 이 기관이 가진 표준 원장만 싣는다.
-    순자본비율 구성(ncr_component), 자체검증(val_check), 독립검증 요청·대상, 그리고
+    순자본비율 구성(ncr_component)과 전용 원장(ncr_ledgers 의 산출 원장, ncr_schedule 의
+    프로그램·산정 일정), 자체검증(val_check), 독립검증 요청·대상, 그리고
     기관과 무관한 화면·필드 권한·에이전트·경보 정책·코드 마스터다. 화면은 은행과
     같은 함수로 그리며, 실리지 않은 원장은 모든 기관에 같은 미탑재 표기가 된다.
     """
@@ -360,11 +372,16 @@ def build_studio_ncr(case) -> Studio:
     from risk_lib.datamodel.materialize import ncr_component_frame
     from risk_lib.validation.independent import check_gate, request_frames
 
+    from risk_lib import ncr_ledgers as _nl, ncr_schedule as _ns
+
     run, led = case.run, case.run.ledger
     asof, code = led["asof"], led["institution_code"]
     run_id = _x.run_identifier(led)
     tables: dict[str, pd.DataFrame] = {
         "ncr_component": ncr_component_frame(run.result, asof),
+        **_nl.ledger_frames(run.result, asof, input_basis="익스포져 원장",
+                            exposure_run=run),
+        "ncr_program": _ns.program_frame(),
         "val_check": pd.DataFrame([{
             "asof": asof, "check_name": c.name, "status": c.status,
             "detail": str(c.detail), "domain": "PRD-NCR",
@@ -376,6 +393,10 @@ def build_studio_ncr(case) -> Studio:
     # 사유 문구가 기관마다 다른 형식이 되지 않게 하기 위해서다.
     gate = check_gate(case.request)
     tables.update(request_frames(case.request, gate))
+    # 일정의 대상 여부는 아래 기관 원장 행과 같은 업권·국가로 정한다.
+    tables["ncr_calc_schedule"] = _ns.schedule_for(
+        tables, asof=asof, institution_type=led.get("institution_type", "증권"),
+        country="KR")
     views, policies = gov.build_views()
     tables["ui_view"], tables["ui_field_policy"] = views, policies
     tables["agent_registry"] = gov.build_agent_registry()

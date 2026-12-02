@@ -309,6 +309,11 @@ function ncr(root,c){
   const oi=IX(G(c,'pru_ownership_limit')||{columns:[]});
   const pi=IX(G(c,'pru_prompt_action')||{columns:[]});
   const bad=TN('val_check.status','FAIL');
+  /* 순자본비율 전용 원장 (ncr_ledgers·ncr_schedule). 은행 실행은 위험액 세부·익스포져가 0행이고
+     일정은 '해당없음'이다. 원장이 그렇게 적는다. */
+  ap(root,tcard(c,'ncr_ratio'),tcard(c,'ncr_exposure'),tcard(c,'ncr_market_risk'),
+    tcard(c,'ncr_credit_risk'),tcard(c,'ncr_op_risk'),tcard(c,'ncr_capital_item'),
+    tcard(c,'ncr_required_capital'),tcard(c,'ncr_calc_schedule'),tcard(c,'ncr_program'));
   ap(root,tcard(c,'ncr_component'),tcard(c,'pru_balance_sheet'),
     tcard(c,'pru_income_statement'),
     tcard(c,'pru_liquidity_ratio',{rowClass:r=>r[li.passes]?null:bad}),

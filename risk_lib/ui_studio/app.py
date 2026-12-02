@@ -1626,6 +1626,11 @@ nav .uhide{display:none}
 .navedit .nlab.grp{font-weight:700}
 .navedit .nlab.off{opacity:.45;text-decoration:line-through}
 .navedit .btn{padding:2px 8px;font-size:11px}
+.navedit .nrg{flex:0 0 250px;display:flex;gap:6px;align-items:center;font-size:11px;
+color:var(--muted);white-space:nowrap;overflow:hidden}
+.pill.rg-com{color:var(--muted)}
+.pill.rg-bis{border-color:var(--text);color:var(--text)}
+.pill.rg-ncr{background:var(--text);border-color:var(--text);color:var(--bg)}
 .navedit .btn:disabled{opacity:.35}
 /* 규정 인덱스 */
 .regidx{display:grid;gap:12px;grid-template-columns:minmax(220px,260px) minmax(0,1fr);align-items:start}
@@ -11205,33 +11210,75 @@ function navTree(){
   const walk=(items,key)=>sortBy(items,key).map(it=>typeof it==='string'?it:[it[0],walk(it[1],it[0])]);
   return sortBy(NAVGROUPS,'').map(([g,items])=>[g,walk(items,g)]);
 }
+/* 규제 구분 표식 (SCREEN_REGIME). 역할색·상태색을 쓰지 않는다. 공통은 흐린 칩,
+   BIS 는 진한 테두리, NCR 은 반전이다. 대응 화면은 ↔ 뒤에 적는다. */
+const REGIME_TONE={'공통':'rg-com','BIS':'rg-bis','NCR':'rg-ncr'};
+function regimeCell(label){
+  const rg=SCREEN_REGIME[label],s=rawEl('span','nrg');
+  if(!rg)return s;
+  const p=pill(rg[0],REGIME_TONE[rg[0]]);
+  p.title=T(REGIME_REASON[rg[1]]);s.appendChild(p);
+  if(rg[2])s.appendChild(rawEl('span',null,'↔ '+T(rg[2])));
+  return s}
 function navSettings(root){
   root.appendChild(el('p','lead','화면 메뉴 트리의 그룹·화면 순서를 바꾸고 안 쓰는 항목을 숨긴다. 바꾸면 왼쪽 메뉴에 바로 반영된다. 설정은 이 브라우저(localStorage)에만 남고 실행·원장·다른 사용자에게는 영향이 없다.'));
   const p=navPrefs(),hidden=new Set(p.hidden);
+  let flt='';                              /* 규제 구분 거름. '' 은 전체 */
   const c=el('div','card');c.appendChild(el('h3',null,'메뉴 트리 (위·아래로 옮기고 숨김을 켜고 끈다)'));
   const bar=el('div','toolbar');
   const reset=el('button','btn','기본 메뉴로 되돌리기');reset.type='button';
   reset.onclick=()=>{try{localStorage.removeItem(NAV_KEY)}catch(e){}p.order={};hidden.clear();rebuildNav();render()};
   bar.appendChild(reset);c.appendChild(bar);
+  c.appendChild(el('div','meta','규제 구분: 공통은 두 체계가 같이 쓰는 화면이다. 패키지의 기준은 BIS 이고, 산출이 상충하는 화면은 BIS·NCR 로 나눠 적고 ↔ 뒤에 대응 화면을 적는다. 구분은 화면의 고정 속성이며 기관에 따라 바뀌지 않는다.'));
+  const chips=rawEl('div','chips');c.appendChild(chips);
   const box=rawEl('div','navedit');c.appendChild(box);
   root.appendChild(c);
+  const g=el('div','card');g.appendChild(el('h3',null,'규제 구분 근거'));
+  const gpane=rawEl('div');g.appendChild(gpane);root.appendChild(g);
   const n=el('div','card');n.appendChild(el('h3',null,'저장된 설정'));
   n.appendChild(el('div','meta','저장 키 rynta-nav · 숨긴 항목과 그룹별 순서. 역할 칩과 화면 검색은 이 설정 위에서 다시 거른다.'));
   const pre=rawEl('pre','mono');n.appendChild(pre);root.appendChild(n);
   const save=()=>{p.hidden=[...hidden];navSavePrefs(p);rebuildNav();render()};
   function move(key,items,k,dir){const labels=items.map(it=>typeof it==='string'?it:it[0]);const j=k+dir;
     if(j<0||j>=labels.length)return;[labels[k],labels[j]]=[labels[j],labels[k]];p.order[key]=labels;save()}
+  const shown=label=>!flt||(SCREEN_REGIME[label]||[])[0]===flt;
+  const anyShown=items=>items.some(it=>typeof it==='string'?shown(it):anyShown(it[1]));
   function rows(items,key,depth){
     items.forEach((it,k)=>{const isGroup=typeof it!=='string',label=isGroup?it[0]:it;
+      if(isGroup?!anyShown(it[1]):!shown(label))return;
       const r=rawEl('div','nrow');r.style.paddingLeft=(depth*18)+'px';
       r.appendChild(rawEl('span','nlab'+(isGroup?' grp':'')+(hidden.has(label)?' off':''),T(label)));
-      const up=rawEl('button','btn');up.type='button';up.textContent='▲';up.title=T('위로');up.disabled=k===0;up.onclick=()=>move(key,items,k,-1);
-      const dn=rawEl('button','btn');dn.type='button';dn.textContent='▼';dn.title=T('아래로');dn.disabled=k===items.length-1;dn.onclick=()=>move(key,items,k,1);
+      r.appendChild(isGroup?rawEl('span','nrg'):regimeCell(label));
+      /* 거른 트리에서 옮기면 보이지 않는 이웃과 자리가 바뀐다. 거르는 동안은 막는다 */
+      const up=rawEl('button','btn');up.type='button';up.textContent='▲';up.title=T('위로');up.disabled=k===0||!!flt;up.onclick=()=>move(key,items,k,-1);
+      const dn=rawEl('button','btn');dn.type='button';dn.textContent='▼';dn.title=T('아래로');dn.disabled=k===items.length-1||!!flt;dn.onclick=()=>move(key,items,k,1);
       const hb=el('button','btn',hidden.has(label)?'표시':'숨김');hb.type='button';
       hb.onclick=()=>{if(hidden.has(label))hidden.delete(label);else hidden.add(label);save()};
       r.appendChild(up);r.appendChild(dn);r.appendChild(hb);box.appendChild(r);
       if(isGroup)rows(it[1],label,depth+1)})}
-  function render(){box.innerHTML='';rows(navTree(),'',0);pre.textContent=JSON.stringify(navPrefs(),null,1)}
+  function paintChips(){
+    chips.innerHTML='';
+    const labs=TABS.map(t=>t[0]);
+    [['','전체 화면'],['공통','공통'],['BIS','BIS'],['NCR','NCR']].forEach(([v,name])=>{
+      const cnt=labs.filter(l=>!v||(SCREEN_REGIME[l]||[])[0]===v).length;
+      const b=rawEl('button','chip'+(flt===v?' on':''),T(name)+' '+cnt);b.type='button';
+      b.onclick=()=>{flt=v;render()};chips.appendChild(b)})}
+  /* 근거표. BIS 부터 적고 같은 구분 안에서는 TABS 순서다. 메뉴 위치는 지금 트리를 따른다 */
+  function paintGrounds(){
+    gpane.innerHTML='';
+    const where={};
+    const walk=(items,path)=>items.forEach(it=>{if(typeof it==='string')where[it]=path;
+      else walk(it[1],path.concat([it[0]]))});
+    navTree().forEach(([grp,items])=>walk(items,[grp]));
+    const ord={'BIS':0,'NCR':1,'공통':2};
+    const labs=TABS.map(t=>t[0]).filter(l=>SCREEN_REGIME[l]&&shown(l))
+      .sort((a,b)=>ord[SCREEN_REGIME[a][0]]-ord[SCREEN_REGIME[b][0]]);
+    gpane.appendChild(simpleTable(['화면명','메뉴 위치','규제 구분','대응 화면','근거'],
+      labs.map(l=>{const rg=SCREEN_REGIME[l];
+        return [T(l),(where[l]||[]).map(T).join(' › ')||'-',T(rg[0]),
+                rg[2]?T(rg[2]):'-',T(REGIME_REASON[rg[1]])]})))}
+  function render(){box.innerHTML='';rows(navTree(),'',0);paintChips();paintGrounds();
+    pre.textContent=JSON.stringify(navPrefs(),null,1)}
   render();
 }
 
@@ -11547,19 +11594,44 @@ const DETAIL_SCREENS=[
   ['VaR·ES','C · VaR·기대손실(ES) 원장',screenOf({
     autochart:[['측정치별 금액','mkt_var_es',['measure','confidence'],'value']],
     tables:[['VaR·ES','mkt_var_es']]})],
-  ['손실·회수','D · 운영손실 (사건·회수·자본)',screenOf({
+  /* 운영리스크 자본(opr_capital)은 BIS 위험가중자산이라 '운영 RWA'에만 둔다.
+     이 화면은 BIS·NCR 공통인 손실·회수 원장만 그린다. */
+  ['손실·회수','D · 운영손실 (사건·회수)',screenOf({
     charts:root=>{if(DOMAIN_CHARTS['PRD-OPR'])DOMAIN_CHARTS['PRD-OPR'](root)},
-    tables:[['손실사건 원장','opr_loss_event'],['회수 원장','opr_recovery'],
-            ['운영리스크 자본','opr_capital']]})],
+    tables:[['손실사건 원장','opr_loss_event'],['회수 원장','opr_recovery']]})],
   ['KRI·통제','D · KRI·통제 (지표·통제·경보정책)',screenOf({
     autochart:[['통제 증빙 상태','opr_control',['evidence_status'],null,{money:false}]],
     tables:[['핵심리스크지표','opr_kri'],['통제 원장','opr_control'],
             ['경보·조치 정책','gov_alert_policy']]})],
-  ['NCR·건전성','S · 증권 건전성 (NCR·재무·적기시정조치)',screenOf({
-    autochart:[['NCR 구성요소별 금액','ncr_component',['category','component'],'amount']],
-    tables:[['NCR 구성','ncr_component'],['재무상태','pru_balance_sheet'],
+  /* 건전성 화면은 규제 체계별로 나눈다. 패키지의 기준은 BIS 이고 은행 건전성
+     원장(pru_*)은 'BIS·건전성', 금융투자업자 순자본비율 원장(ncr_*)은 NCR 화면에
+     둔다. 두 체계는 분자·분모·규정 근거가 달라 한 화면에 섞지 않는다. */
+  ['BIS·건전성','P · 은행 건전성 (BIS 체계: 재무상태·유동성·경영실태평가·적기시정조치)',screenOf({
+    tables:[['재무상태','pru_balance_sheet'],
             ['유동성 비율','pru_liquidity_ratio'],['경영실태평가(CAMEL)','pru_camel'],
             ['적기시정조치','pru_prompt_action']]})],
+  ['NCR·건전성','S · 순자본비율 요약 (구성·판정·적기시정조치)',screenOf({
+    autochart:[['NCR 구성요소별 금액','ncr_component',['category','component'],'amount']],
+    tables:[['순자본비율 판정','ncr_ratio'],['NCR 구성','ncr_component']]})],
+  ['NCR 익스포져','S · 순자본비율 익스포져 원장 (행별 위험값·위험액)',screenOf({
+    autochart:[['처리 구분별 위험액','ncr_exposure',['treatment'],'risk'],
+               ['근거별 금액','ncr_exposure',['basis'],'amount']],
+    tables:[['익스포져 원장','ncr_exposure']]})],
+  ['NCR 시장위험액','S · 순자본비율 시장위험액 (제3-15조~제3-21조)',screenOf({
+    autochart:[['항목별 시장위험액','ncr_market_risk',['item'],'amount']],
+    tables:[['시장위험액 서식 항목','ncr_market_risk']]})],
+  ['NCR 신용위험액','S · 순자본비율 신용위험액 (제3-22조, 별표 5)',screenOf({
+    autochart:[['항목별 신용위험액','ncr_credit_risk',['item'],'signed_amount']],
+    tables:[['신용위험액 서식 항목','ncr_credit_risk']]})],
+  ['NCR 운영위험액','S · 순자본비율 운영위험액 (제3-23조)',screenOf({
+    tables:[['운영위험액 산식','ncr_op_risk']]})],
+  ['NCR 영업용순자본','S · 영업용순자본과 필요유지자기자본 (제3-11조, 시행령 별표 1)',screenOf({
+    autochart:[['구분별 영업용순자본','ncr_capital_item',['section'],'signed_amount'],
+               ['인가업무 단위별 필요유지자기자본','ncr_required_capital',['license'],'requirement']],
+    tables:[['영업용순자본 구성','ncr_capital_item'],['필요유지자기자본','ncr_required_capital']]})],
+  ['NCR 산출 일정','S · 순자본비율 산정·보고 일정과 산출 프로그램',screenOf({
+    autochart:[['상태별 단계 수','ncr_calc_schedule',['status'],null,{money:false}]],
+    tables:[['산정·보고 일정','ncr_calc_schedule'],['산출 프로그램','ncr_program']]})],
   ['시장 RWA','C · 시장리스크 위험가중자산 (소요자기자본 서식·VaR/ES 원장)',screenOf({
     autochart:[['위험군별 위험가중자산','rwa_market_component',['risk_class'],'rwa'],
                ['위험군별 소요자기자본','rwa_market_component',['risk_class'],'capital']],
@@ -11805,7 +11877,7 @@ const DETAIL_SCREENS=[
 const NAVGROUPS=[
   /* 보고서가 통제센터 위다. 경영진이 먼저 보는 것이 위에 있어야 한다.
      콕핏은 실무 운영 화면이고 이쪽은 결재선·이사회·감독당국으로 나가는 산출물이다. */
-  ['보고서',['종합보고서','감독보고','NCR·건전성']],
+  ['보고서',['종합보고서','감독보고','BIS·건전성','NCR·건전성']],
   ['통제센터',['콕핏','시뮬레이션','한도관리','예외·조치']],
   ['조회·컴포저',['정형 조회','비정형 UI']],
   /* 모형은 신용에만 있지 않다. 도메인 축으로 따로 세운다(사용자 지적).
@@ -11830,6 +11902,10 @@ const NAVGROUPS=[
     ['시장',['가격검증·IPV','백테스팅','VaR·ES','시장 RWA','시장 포트폴리오']],
     ['운영',['손실·회수','KRI·통제','운영 RWA']],
   ]],
+  /* 순자본비율(NCR). 금융투자업자에만 해당하는 산출이다. 위 위험가중자산(RWA)
+     그룹이 BIS 쪽이고, 여기 화면이 그 대응이다 (메뉴 구조 화면의 규제 구분 참조). */
+  ['순자본비율(NCR)',['NCR 익스포져','NCR 시장위험액','NCR 신용위험액','NCR 운영위험액',
+                    'NCR 영업용순자본','NCR 산출 일정']],
   ['ALM·위기상황',[
     /* 국내 감독기준 화면과 BCBS 계정 화면은 나란히 두되 섞지 않는다.
        적용 계정이 다르므로 두 화면의 수치를 한 문장에서 비교하지 않는다. */
@@ -11874,12 +11950,13 @@ function navLeaves(name){
 }
 const NAV_ROLES=[
   ['','전체',()=>null],
-  ['exec','경영진',()=>['종합보고서','감독보고','NCR·건전성','콕핏','한도관리','예외·조치',
+  ['exec','경영진',()=>['종합보고서','감독보고','BIS·건전성','NCR·건전성','콕핏','한도관리','예외·조치',
      '역스트레스','거시지표 모니터링','경영조치·제출','검증','KRI·통제','기후 개요','AI 리스크 개요',
      'Agent 위험 관리']],
   ['ops','실무',()=>navLeaves('통제센터').concat(navLeaves('조회·컴포저'),navLeaves('리스크데이터'),
-     navLeaves('위험가중자산(RWA)'),navLeaves('ALM·위기상황'),navLeaves('기후리스크'),navLeaves('AI리스크'),
-     ['감독보고','NCR·건전성','데이터모델','코드 마스터','코드 매핑'])],
+     navLeaves('위험가중자산(RWA)'),navLeaves('순자본비율(NCR)'),navLeaves('ALM·위기상황'),
+     navLeaves('기후리스크'),navLeaves('AI리스크'),
+     ['감독보고','BIS·건전성','NCR·건전성','데이터모델','코드 마스터','코드 매핑'])],
   ['model','모형검증',()=>navLeaves('모형').concat(['검증','오버레이','변경','모형 수명주기',
      '산출 방법론','행동모형 백테스트'])],
   ['audit','감사',()=>navLeaves('검증·거버넌스').concat(navLeaves('AI리스크'),['데이터모델','기관 설정','감독보고',
@@ -11921,6 +11998,167 @@ const TABS=[
    institutions],
   ['메뉴 구조','⚙ · 화면 메뉴 구조 설정 (그룹·순서·숨김 · 이 브라우저에만 저장)',navSettings],
 ];
+
+/* 규제 체계 구분 (메뉴 구조 화면). 패키지의 기준은 BIS 다. 두 체계의 산출이
+   서로 다른 화면은 BIS·NCR 로 나눠 적고 대응 화면을 함께 적는다. 상충하지 않는
+   화면은 공통이다. 구분은 화면에 붙은 고정 속성이며 기관에 따라 바뀌지 않는다
+   (표준 패키지). 새 화면을 TABS 에 넣으면 여기에도 넣어야 한다
+   (tests/test_ui_regime.py). [구분, 근거 키, 대응 화면] */
+const REGIME_REASON={
+  bis_capital:'BIS 자기자본비율(보통주자본·기본자본·총자본)을 표제 지표로 쓴다. 금융투자업자의 표제 지표는 순자본비율이다.',
+  bis_reporting:'은행 업무보고서 서식(은행업감독규정)을 만들고 제출 상태를 본다. 순자본비율 산출내역 보고는 다른 일정과 서식을 따른다.',
+  bis_prudential:'은행 재무상태·유동성 지표·경영실태평가·적기시정조치(은행업감독규정)다. 금융투자업자는 순자본비율로 판정한다.',
+  bis_credit_rwa:'신용 위험가중자산(표준방법·내부등급법)이다. 순자본비율의 신용위험액은 별표 5 위험값으로 따로 산정한다.',
+  bis_market_rwa:'시장 위험가중자산과 소요자기자본이다. 순자본비율의 시장위험액은 제3-15조 산식으로 따로 산정한다.',
+  bis_op_rwa:'운영 위험가중자산이다. 순자본비율의 운영위험액은 제3-23조 산식으로 따로 산정한다.',
+  bis_fund:'집합투자증권 위험가중자산(CRE60 LTA·MBA·Fallback)이다. 순자본비율은 집합투자증권등위험액(제3-19조)으로 따로 산정한다.',
+  bis_derivative:'파생 익스포져(CRE52 SA-CCR)와 FRTB 민감도다. 순자본비율은 파생상품 신용위험액(별표 5)으로 따로 산정한다.',
+  bis_securitisation:'유동화 위험가중자산(CRE40~45 SA·ERBA·IRBA)이다. 순자본비율 체계에는 같은 산출이 없다.',
+  bis_methodology:'집합투자증권(LTA·MBA)과 유동화 계층 선택이다. 위험가중자산 산출에만 쓰인다.',
+  bis_irb:'내부등급법 모수(PD·LGD·CCF) 추정과 그 거버넌스다. 순자본비율 체계에는 내부등급법이 없다.',
+  bis_lex:'은행 거액익스포져 규제(동일차주·거액 신용공여 한도) 화면이다. 순자본비율 산출에는 쓰이지 않는다.',
+  bis_irrbb:'은행계정 금리리스크(IRRBB) 규제 산출이다. 순자본비율 체계에는 같은 산출이 없다.',
+  bis_liquidity:'LCR·NSFR(바젤 유동성 규제) 산출이다. 순자본비율 체계에는 같은 산출이 없다.',
+  bis_alm_params:'LCR·NSFR 계수와 금리리스크 모수 원장이다. 은행 유동성·금리리스크 규제 산출에 쓰인다.',
+  bis_behaviour:'비만기성예금·조기상환 행동모형이다. 은행계정 금리리스크와 LCR 산출의 입력이다.',
+  bis_stress:'위기상황에서 BIS 자본비율 경로를 낸다. 순자본비율 경로는 산출하지 않는다.',
+  bis_icaap:'ICAAP 리스크 인벤토리와 내부자본 매핑이다. 은행 자본적정성 평가 체계에 속한다.',
+  bis_mgmt_action:'BIS 자본비율 임계에 따른 경영조치와 은행 업무보고서 제출 이력이다.',
+  bis_climate_capital:'NGFS 시나리오별 보통주자본비율 경로다. 순자본비율 경로는 산출하지 않는다.',
+  ncr_summary:'순자본비율 판정(영업용순자본·총위험액·필요유지자기자본·적기시정조치)이다. 은행은 BIS 자본비율과 은행업감독규정으로 판정한다.',
+  ncr_exposure:'재무상태표 계정과 영업 표로 만든 익스포져 원장 행에 별표 5 위험값을 적용한다. 은행 원장에는 같은 원장이 없다.',
+  ncr_market:'시장위험액(제3-15조~제3-21조)이다. 은행 시장 위험가중자산과 산식이 다르다.',
+  ncr_credit:'신용위험액(제3-22조, 별표 5 위험값)이다. 은행 신용 위험가중자산과 산식이 다르다.',
+  ncr_operational:'운영위험액(제3-23조: 영업이익 기준과 법정최소자기자본의 10% 중 큰 금액)이다. 은행 운영 위험가중자산과 산식이 다르다.',
+  ncr_capital:'영업용순자본(순재산액 - 차감항목 + 가산항목)과 필요유지자기자본이다. BIS 자기자본과 정의가 다르다.',
+  ncr_schedule:'순자본비율 산정·보고 일정(일별 산정, 월말 업무보고서, 분기 서면보고, 분기 외부감사인 검토)과 산출 프로그램 목록이다.',
+  common_data:'원천·계약·데이터품질·대사·집계 원장이다. 어느 규제 산출이든 같은 원장을 입력으로 쓴다.',
+  common_credit:'신용 모형·조기경보·등급 전이 같은 신용리스크 관리 화면이다. 두 체계에 같이 쓴다.',
+  common_ifrs:'IFRS 9 기대신용손실이다. 은행과 금융투자업자에 같은 회계기준이 적용된다.',
+  common_market:'가격검증·VaR·ES·백테스팅 같은 시장리스크 관리 화면이다. 두 체계에 같이 쓴다.',
+  common_oprisk:'운영손실 사건·회수·KRI·통제 원장이다. 규제 자본 산식과 무관하다.',
+  common_domain:'부문 원장 전체 목록이다. 관리 원장은 두 체계 공통이다. 목록에 함께 실린 자본 원장은 BIS 위험가중자산 산출용이며 구분은 해당 RWA 화면에 있다.',
+  common_liquidity:'현금흐름·만기 사다리·생존기간 같은 내부 유동성 관리 화면이다. 두 체계에 같이 쓴다.',
+  common_scenario:'거시지표와 위기상황 시나리오 설정이다. 시나리오 입력은 두 체계에 같다.',
+  common_limits:'내부 한도(섹터·국가·자산군·등급)와 소진율이다. 동일차주 한도 행만 은행 기본자본(Tier 1)을 기준으로 한다.',
+  common_climate:'기후 노출·PD·LGD·ECL 상승, 금융배출량, 기후 공시다. 규제 자본 산식과 무관하다.',
+  common_climate_overview:'기후 노출과 ECL 상승은 공통이다. 자본 경로 타일 하나는 BIS 비율이며 상세는 BIS 화면인 기후 자본 경로에 있다.',
+  common_model:'모형 인벤토리·검증 일정·모형리스크·수명주기·수동조정이다. 어느 체계의 모형이든 같은 관리 절차를 쓴다.',
+  common_validation:'자체검증(2선)과 상시 독립검증(3선)이다. 두 체계 산출에 같은 검증 절차를 쓴다.',
+  common_gov:'변경·접근통제·감사추적·요건 추적 같은 통제 화면이다. 규제 체계와 무관하다.',
+  common_ai:'AI·에이전트 위험 관리 화면이다. 규제 체계와 무관하다.',
+  common_settings:'조회·데이터모델·코드·설정 화면이다. 규제 체계와 무관하다.',
+  common_commercial:'상업성 분석이다. 규제 산출물이 아니다.'
+};
+const SCREEN_REGIME={
+  '종합보고서':['BIS','bis_capital','NCR·건전성'],
+  '콕핏':['BIS','bis_capital','NCR·건전성'],
+  '정형 조회':['공통','common_settings',null],
+  '비정형 UI':['공통','common_settings',null],
+  'RDM':['공통','common_data',null],
+  '신용':['공통','common_credit',null],
+  '신용 RWA':['BIS','bis_credit_rwa','NCR 신용위험액'],
+  'ECL':['공통','common_ifrs',null],
+  '시장':['공통','common_domain',null],
+  '운영':['공통','common_domain',null],
+  'ALM':['BIS','bis_irrbb',null],
+  '위기상황':['BIS','bis_stress',null],
+  '감독보고':['BIS','bis_reporting','NCR 산출 일정'],
+  '검증':['공통','common_validation',null],
+  '에이전트':['공통','common_ai',null],
+  '변경':['공통','common_gov',null],
+  '데이터모델':['공통','common_settings',null],
+  '요건 추적':['공통','common_gov',null],
+  '원천·계약':['공통','common_data',null],
+  'DQ·대사':['공통','common_data',null],
+  '예외·조치':['공통','common_gov',null],
+  '담보·보증':['공통','common_data',null],
+  '등급 전이':['공통','common_credit',null],
+  '조기경보':['공통','common_credit',null],
+  '가격검증·IPV':['공통','common_market',null],
+  '백테스팅':['공통','common_market',null],
+  'VaR·ES':['공통','common_market',null],
+  '손실·회수':['공통','common_oprisk',null],
+  'KRI·통제':['공통','common_oprisk',null],
+  'BIS·건전성':['BIS','bis_prudential','NCR·건전성'],
+  'NCR·건전성':['NCR','ncr_summary','BIS·건전성'],
+  'NCR 익스포져':['NCR','ncr_exposure',null],
+  'NCR 시장위험액':['NCR','ncr_market','시장 RWA'],
+  'NCR 신용위험액':['NCR','ncr_credit','신용 RWA'],
+  'NCR 운영위험액':['NCR','ncr_operational','운영 RWA'],
+  'NCR 영업용순자본':['NCR','ncr_capital',null],
+  'NCR 산출 일정':['NCR','ncr_schedule','감독보고'],
+  '시장 RWA':['BIS','bis_market_rwa','NCR 시장위험액'],
+  '시장 포트폴리오':['BIS','bis_market_rwa','NCR 시장위험액'],
+  '포트폴리오 설정':['공통','common_settings',null],
+  '운영 RWA':['BIS','bis_op_rwa','NCR 운영위험액'],
+  '집합투자증권':['BIS','bis_fund','NCR 시장위험액'],
+  '파생상품':['BIS','bis_derivative','NCR 신용위험액'],
+  '유동화':['BIS','bis_securitisation',null],
+  '집계 원장':['공통','common_data',null],
+  '상업성':['공통','common_commercial',null],
+  '시뮬레이션':['BIS','bis_capital','NCR·건전성'],
+  '한도관리':['공통','common_limits',null],
+  '오버레이':['공통','common_model',null],
+  '거시지표 모니터링':['공통','common_scenario',null],
+  '역스트레스':['BIS','bis_stress',null],
+  '시나리오 설정':['공통','common_scenario',null],
+  '코드 마스터':['공통','common_settings',null],
+  '코드 매핑':['공통','common_settings',null],
+  '모형 인벤토리':['공통','common_model',null],
+  '검증 일정':['공통','common_model',null],
+  '모형리스크':['공통','common_model',null],
+  '변별력·안정성':['공통','common_credit',null],
+  '등급 보정':['공통','common_credit',null],
+  '산출 방법론':['BIS','bis_methodology',null],
+  '금리리스크':['BIS','bis_irrbb',null],
+  '현금흐름 원장':['공통','common_liquidity',null],
+  '유동성 사다리':['공통','common_liquidity',null],
+  '유동성리스크':['BIS','bis_liquidity',null],
+  '생존기간':['공통','common_liquidity',null],
+  'ALM 계수 원장':['BIS','bis_alm_params',null],
+  '국내 금리리스크':['BIS','bis_irrbb',null],
+  '행동모형 추정':['BIS','bis_behaviour',null],
+  '비만기성예금 코어':['BIS','bis_behaviour',null],
+  '행동모형 백테스트':['BIS','bis_behaviour',null],
+  'PD 추정':['BIS','bis_irb',null],
+  'LGD 추정':['BIS','bis_irb',null],
+  'CCF 추정':['BIS','bis_irb',null],
+  '부도자산 LGD':['BIS','bis_irb',null],
+  '회수 할인율':['BIS','bis_irb',null],
+  'BEEL·PLGD':['BIS','bis_irb',null],
+  '모형 거버넌스':['BIS','bis_irb',null],
+  'LGD·EAD 실측검증':['BIS','bis_irb',null],
+  '거액 설정':['BIS','bis_lex',null],
+  '거액 분석':['BIS','bis_lex',null],
+  '변경통제':['공통','common_gov',null],
+  '모형 수명주기':['공통','common_model',null],
+  '접근통제·직무분리':['공통','common_gov',null],
+  'AI 거버넌스':['공통','common_ai',null],
+  '실행·감사추적':['공통','common_gov',null],
+  'ICAAP 인벤토리':['BIS','bis_icaap',null],
+  '경영조치·제출':['BIS','bis_mgmt_action',null],
+  'AI 사고 스트레스':['BIS','bis_stress',null],
+  '조회 거버넌스':['공통','common_gov',null],
+  '기후 개요':['공통','common_climate_overview',null],
+  '전환위험':['공통','common_climate',null],
+  '물리적 위험':['공통','common_climate',null],
+  '기후 자본 경로':['BIS','bis_climate_capital',null],
+  '금융배출량':['공통','common_climate',null],
+  '기후 공시':['공통','common_climate',null],
+  'AI 관제 데스크':['공통','common_ai',null],
+  'AI 리스크 개요':['공통','common_ai',null],
+  'AI 인벤토리·위험분류':['공통','common_ai',null],
+  '실행승인·게이트':['공통','common_ai',null],
+  '정보흐름·마스킹':['공통','common_ai',null],
+  '사고·경보·중단':['공통','common_ai',null],
+  'Agent 위험도 등급':['공통','common_ai',null],
+  'Agent 위험 관리':['공통','common_ai',null],
+  '실행 통제 연계':['공통','common_ai',null],
+  '⚙ 설정':['공통','common_settings',null],
+  '기관 설정':['공통','common_settings',null],
+  '메뉴 구조':['공통','common_settings',null]
+};
 
 let repaintAll=()=>{};                   /* boot에서 실체가 채워진다 */
 let paintNavTools=()=>{};                /* 메뉴 도구(검색·역할 칩)의 표시 문자열 */

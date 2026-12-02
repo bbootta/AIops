@@ -427,6 +427,11 @@ def materialize_market(result, portfolio, base) -> dict[str, pd.DataFrame]:
     n = compute_ncr_from_result(result, seed=seed)
     out.update({"mkt_trade": trade, "mkt_ipv": ipv,
                 "ncr_component": ncr_component_frame(n, asof)})
+    # 순자본비율 전용 원장. ncr_component 와 같은 결과에서 나오며 합계가 맞지
+    # 않으면 만들지 않는다. 이 실행의 NCR 은 은행 북을 축소한 합성 예시다.
+    from risk_lib import ncr_ledgers as _nl, ncr_schedule as _ns
+    out.update(_nl.ledger_frames(n, asof, input_basis="합성 예시 (은행 북 축소)"))
+    out["ncr_program"] = _ns.program_frame()
     return out
 
 

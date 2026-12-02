@@ -28,11 +28,11 @@ python -m risk_lib.datamodel.lineage
 
 | 항목 | 수 |
 |---|---|
-| 카탈로그 원장 | 312장 |
-| 실체화된 원장 | 312 |
-| 전용 화면 | 96장 (범용 조회기 4장 별도) |
+| 카탈로그 원장 | 321장 |
+| 실체화된 원장 | 321 |
+| 전용 화면 | 103장 (범용 조회기 4장 별도) |
 | 감독서식 모듈 | 23개 |
-| 전용 화면이 그리는 원장 | 303장 |
+| 전용 화면이 그리는 원장 | 312장 |
 | 감독서식이 읽는 원장 | 38장 |
 | 미배선 원장 (화면·서식 둘 다 없음) | 6장 |
 | 그중 하류 원장도 없는 것 | 3장 |
@@ -45,7 +45,7 @@ python -m risk_lib.datamodel.lineage
 flowchart LR
   B1["원천·리스크데이터 · 원장 43장"]
   B2["신용 · 원장 72장"]
-  B3["시장 · 원장 27장"]
+  B3["시장 · 원장 36장"]
   B4["운영 · 원장 13장"]
   B5["ALM · 원장 47장"]
   B6["위기상황 · 원장 33장"]
@@ -61,6 +61,7 @@ flowchart LR
   B7 -->|2| B8
   B7 -->|4| B4
   B3 -->|2| B5
+  B3 -->|6| B8
   B3 -->|3| B2
   B3 -->|6| B4
   B3 -->|2| B6
@@ -114,7 +115,7 @@ flowchart LR
   end
   subgraph G["원천·리스크데이터 원장 43장"]
   direction TB
-    Tdat_mart_load["dat_mart_load (302행)"]
+    Tdat_mart_load["dat_mart_load (311행)"]
     Tdat_retention_action["dat_retention_action (4행)"]
     Tdat_retention_policy["dat_retention_policy (6행)"]
     Tint_connector["int_connector (5행)"]
@@ -129,13 +130,13 @@ flowchart LR
     Trdm_account_master["rdm_account_master (20행)"]
     Trdm_asset_quality["rdm_asset_quality (2,980행)"]
     Trdm_canonical_map["rdm_canonical_map (30행)"]
-    Trdm_code_master["rdm_code_master (2,357행)"]
+    Trdm_code_master["rdm_code_master (2,434행)"]
     Trdm_collateral["rdm_collateral (2,900행)"]
     Trdm_delinquency["rdm_delinquency (2,980행)"]
     Trdm_derivative_master["rdm_derivative_master (84행)"]
     Trdm_derivative_underlying["rdm_derivative_underlying (123행)"]
-    Trdm_dq_result["rdm_dq_result (7,346행)"]
-    Trdm_dq_rule["rdm_dq_rule (4,483행)"]
+    Trdm_dq_result["rdm_dq_result (7,494행)"]
+    Trdm_dq_rule["rdm_dq_rule (4,583행)"]
     Trdm_exposure["rdm_exposure (2,980행)"]
     Trdm_exposure_balance["rdm_exposure_balance (2,980행)"]
     Trdm_ext_climate_indicator["rdm_ext_climate_indicator (1,920행)"]
@@ -235,7 +236,7 @@ flowchart LR
 flowchart LR
   subgraph G["원천·리스크데이터 원장"]
   direction TB
-    Tdat_mart_load["dat_mart_load (302행)"]
+    Tdat_mart_load["dat_mart_load (311행)"]
     Tdat_retention_action["dat_retention_action (4행)"]
     Tdat_retention_policy["dat_retention_policy (6행)"]
     Tint_connector["int_connector (5행)"]
@@ -250,13 +251,13 @@ flowchart LR
     Trdm_account_master["rdm_account_master (20행)"]
     Trdm_asset_quality["rdm_asset_quality (2,980행)"]
     Trdm_canonical_map["rdm_canonical_map (30행)"]
-    Trdm_code_master["rdm_code_master (2,357행)"]
+    Trdm_code_master["rdm_code_master (2,434행)"]
     Trdm_collateral["rdm_collateral (2,900행)"]
     Trdm_delinquency["rdm_delinquency (2,980행)"]
     Trdm_derivative_master["rdm_derivative_master (84행)"]
     Trdm_derivative_underlying["rdm_derivative_underlying (123행)"]
-    Trdm_dq_result["rdm_dq_result (7,346행)"]
-    Trdm_dq_rule["rdm_dq_rule (4,483행)"]
+    Trdm_dq_result["rdm_dq_result (7,494행)"]
+    Trdm_dq_rule["rdm_dq_rule (4,583행)"]
     Trdm_exposure["rdm_exposure (2,980행)"]
     Trdm_exposure_balance["rdm_exposure_balance (2,980행)"]
     Trdm_ext_climate_indicator["rdm_ext_climate_indicator (1,920행)"]
@@ -1222,7 +1223,7 @@ flowchart LR
   Trwa_sa_bucket --> FORMS
 ```
 
-### 2.3 시장 · 원장 27장
+### 2.3 시장 · 원장 36장
 
 산출 모듈 → 원장 (미배선 0장 포함)
 
@@ -1239,10 +1240,13 @@ flowchart LR
     Prisk_libx2fmarginx2epy["risk_lib/margin.py"]
     Prisk_libx2fmarket_feedx2epy["risk_lib/market_feed.py"]
     Prisk_libx2fmarket_portfoliox2epy["risk_lib/market_portfolio.py"]
+    Prisk_libx2fncr_exposurex2epy["risk_lib/ncr_exposure.py"]
+    Prisk_libx2fncr_ledgersx2epy["risk_lib/ncr_ledgers.py"]
     Prisk_libx2fproduct_masterx2epy["risk_lib/product_master.py"]
     Prisk_libx2fui_studiox2fstudiox2epy["risk_lib/ui_studio/studio.py"]
+    Prisk_libx2fvalidationx2findependentx2epy["risk_lib/validation/independent.py"]
   end
-  subgraph G["시장 원장 27장"]
+  subgraph G["시장 원장 36장"]
   direction TB
     Tagg_market_exposure["agg_market_exposure (8행)"]
     Tccr_collateral_position["ccr_collateral_position (105행)"]
@@ -1270,7 +1274,16 @@ flowchart LR
     Tmkt_trade["mkt_trade (182행)"]
     Tmkt_var_es["mkt_var_es (3행)"]
     Tmkt_var_es_portfolio["mkt_var_es_portfolio (12행)"]
+    Tncr_calc_schedule["ncr_calc_schedule (7행)"]
+    Tncr_capital_item["ncr_capital_item (19행)"]
     Tncr_component["ncr_component (8행)"]
+    Tncr_credit_risk["ncr_credit_risk (0행)"]
+    Tncr_exposure["ncr_exposure (0행)"]
+    Tncr_market_risk["ncr_market_risk (0행)"]
+    Tncr_op_risk["ncr_op_risk (1행)"]
+    Tncr_program["ncr_program (13행)"]
+    Tncr_ratio["ncr_ratio (1행)"]
+    Tncr_required_capital["ncr_required_capital (3행)"]
   end
   Prisk_libx2fdatamodelx2fderivativesx2epy --> Tmkt_derivative_sensitivity
   Prisk_libx2fdatamodelx2fexposure_aggx2epy --> Tagg_market_exposure
@@ -1279,6 +1292,7 @@ flowchart LR
   Prisk_libx2fdatamodelx2fmaterializex2epy --> Tmkt_position
   Prisk_libx2fdatamodelx2fmaterializex2epy --> Tmkt_trade
   Prisk_libx2fdatamodelx2fmaterializex2epy --> Tncr_component
+  Prisk_libx2fdatamodelx2fmaterializex2epy --> Tncr_program
   Prisk_libx2fdatamodelx2fmaterialize_detailx2epy --> Tmkt_backtest_exception
   Prisk_libx2fdatamodelx2fmaterialize_detailx2epy --> Tmkt_risk_factor
   Prisk_libx2fdatamodelx2fmaterialize_detailx2epy --> Tmkt_var_es
@@ -1288,6 +1302,7 @@ flowchart LR
   Prisk_libx2fgovernancex2fpricing_controlx2epy --> Tgov_pricing_result
   Prisk_libx2finstitutionsx2epy --> Tmkt_product
   Prisk_libx2finstitutionsx2epy --> Tncr_component
+  Prisk_libx2finstitutionsx2epy --> Tncr_program
   Prisk_libx2fmarginx2epy --> Tccr_collateral_position
   Prisk_libx2fmarginx2epy --> Tccr_csa_term
   Prisk_libx2fmarginx2epy --> Tccr_margin_call
@@ -1297,15 +1312,32 @@ flowchart LR
   Prisk_libx2fmarket_feedx2epy --> Tint_market_feed
   Prisk_libx2fmarket_portfoliox2epy --> Tmkt_portfolio_capital
   Prisk_libx2fmarket_portfoliox2epy --> Tmkt_var_es_portfolio
+  Prisk_libx2fncr_exposurex2epy --> Tncr_credit_risk
+  Prisk_libx2fncr_exposurex2epy --> Tncr_market_risk
+  Prisk_libx2fncr_ledgersx2epy --> Tncr_capital_item
+  Prisk_libx2fncr_ledgersx2epy --> Tncr_credit_risk
+  Prisk_libx2fncr_ledgersx2epy --> Tncr_exposure
+  Prisk_libx2fncr_ledgersx2epy --> Tncr_market_risk
+  Prisk_libx2fncr_ledgersx2epy --> Tncr_op_risk
+  Prisk_libx2fncr_ledgersx2epy --> Tncr_ratio
+  Prisk_libx2fncr_ledgersx2epy --> Tncr_required_capital
   Prisk_libx2fproduct_masterx2epy --> Tmkt_pricing_model
   Prisk_libx2fproduct_masterx2epy --> Tmkt_product
   Prisk_libx2fproduct_masterx2epy --> Tmkt_product_model_map
   Prisk_libx2fui_studiox2fstudiox2epy --> Tmkt_code_scope
+  Prisk_libx2fui_studiox2fstudiox2epy --> Tncr_calc_schedule
+  Prisk_libx2fui_studiox2fstudiox2epy --> Tncr_component
+  Prisk_libx2fui_studiox2fstudiox2epy --> Tncr_program
+  Prisk_libx2fvalidationx2findependentx2epy --> Tncr_required_capital
   Tmkt_risk_factor -.-> Tagg_market_exposure
   Tmkt_trade -.-> Tagg_market_exposure
   Tmkt_position -.-> Tmkt_portfolio_capital
   Tmkt_portfolio_capital -.-> Tmkt_var_es_portfolio
   Tmkt_var_es -.-> Tmkt_var_es_portfolio
+  Tncr_exposure -.-> Tncr_credit_risk
+  Tncr_exposure -.-> Tncr_market_risk
+  Tncr_credit_risk -.-> Tncr_required_capital
+  Tncr_market_risk -.-> Tncr_required_capital
   Tccr_csa_term -.-> Tccr_collateral_position
   Tccr_csa_term -.-> Tccr_margin_call
   Tccr_csa_term -.-> Tccr_margin_dispute
@@ -1320,9 +1352,10 @@ flowchart LR
   Tmkt_pricing_model -.-> Tmkt_product_model_map
   Tmkt_product -.-> Tmkt_product_model_map
   Tmkt_trade -.-> Tmkt_ipv
+  Tncr_program -.-> Tncr_calc_schedule
 ```
 
-원장 → 화면·서식 (쓰이는 27장만)
+원장 → 화면·서식 (쓰이는 36장만)
 
 ```mermaid
 flowchart LR
@@ -1354,10 +1387,25 @@ flowchart LR
     Tmkt_trade["mkt_trade (182행)"]
     Tmkt_var_es["mkt_var_es (3행)"]
     Tmkt_var_es_portfolio["mkt_var_es_portfolio (12행)"]
+    Tncr_calc_schedule["ncr_calc_schedule (7행)"]
+    Tncr_capital_item["ncr_capital_item (19행)"]
     Tncr_component["ncr_component (8행)"]
+    Tncr_credit_risk["ncr_credit_risk (0행)"]
+    Tncr_exposure["ncr_exposure (0행)"]
+    Tncr_market_risk["ncr_market_risk (0행)"]
+    Tncr_op_risk["ncr_op_risk (1행)"]
+    Tncr_program["ncr_program (13행)"]
+    Tncr_ratio["ncr_ratio (1행)"]
+    Tncr_required_capital["ncr_required_capital (3행)"]
   end
   subgraph V["화면·서식"]
   direction TB
+    VNCRx20xc0b0xcd9cx20xc77cxc815["NCR 산출 일정"]
+    VNCRx20xc2dcxc7a5xc704xd5d8xc561["NCR 시장위험액"]
+    VNCRx20xc2e0xc6a9xc704xd5d8xc561["NCR 신용위험액"]
+    VNCRx20xc601xc5c5xc6a9xc21cxc790xbcf8["NCR 영업용순자본"]
+    VNCRx20xc6b4xc601xc704xd5d8xc561["NCR 운영위험액"]
+    VNCRx20xc775xc2a4xd3ecxc838["NCR 익스포져"]
     VNCRxb7xac74xc804xc131["NCR·건전성"]
     VVaRxb7ES["VaR·ES"]
     Vxac00xaca9xac80xc99dxb7IPV["가격검증·IPV"]
@@ -1374,7 +1422,16 @@ flowchart LR
     Vxd3ecxd2b8xd3f4xb9acxc624x20xc124xc815["포트폴리오 설정"]
     FORMS["감독서식 10개 모듈"]
   end
+  Tncr_calc_schedule --> VNCRx20xc0b0xcd9cx20xc77cxc815
+  Tncr_program --> VNCRx20xc0b0xcd9cx20xc77cxc815
+  Tncr_market_risk --> VNCRx20xc2dcxc7a5xc704xd5d8xc561
+  Tncr_credit_risk --> VNCRx20xc2e0xc6a9xc704xd5d8xc561
+  Tncr_capital_item --> VNCRx20xc601xc5c5xc6a9xc21cxc790xbcf8
+  Tncr_required_capital --> VNCRx20xc601xc5c5xc6a9xc21cxc790xbcf8
+  Tncr_op_risk --> VNCRx20xc6b4xc601xc704xd5d8xc561
+  Tncr_exposure --> VNCRx20xc775xc2a4xd3ecxc838
   Tncr_component --> VNCRxb7xac74xc804xc131
+  Tncr_ratio --> VNCRxb7xac74xc804xc131
   Tmkt_var_es --> VVaRxb7ES
   Tmkt_ipv --> Vxac00xaca9xac80xc99dxb7IPV
   Tmkt_risk_factor --> Vxac00xaca9xac80xc99dxb7IPV
@@ -1405,7 +1462,16 @@ flowchart LR
   Tmkt_trade --> Vxba54xb274x20xad6cxc870
   Tmkt_var_es --> Vxba54xb274x20xad6cxc870
   Tmkt_var_es_portfolio --> Vxba54xb274x20xad6cxc870
+  Tncr_calc_schedule --> Vxba54xb274x20xad6cxc870
+  Tncr_capital_item --> Vxba54xb274x20xad6cxc870
   Tncr_component --> Vxba54xb274x20xad6cxc870
+  Tncr_credit_risk --> Vxba54xb274x20xad6cxc870
+  Tncr_exposure --> Vxba54xb274x20xad6cxc870
+  Tncr_market_risk --> Vxba54xb274x20xad6cxc870
+  Tncr_op_risk --> Vxba54xb274x20xad6cxc870
+  Tncr_program --> Vxba54xb274x20xad6cxc870
+  Tncr_ratio --> Vxba54xb274x20xad6cxc870
+  Tncr_required_capital --> Vxba54xb274x20xad6cxc870
   Tmkt_backtest_exception --> Vxbc31xd14cxc2a4xd305
   Tagg_market_exposure --> Vxc2dcxc7a5
   Tccr_collateral_position --> Vxc2dcxc7a5
@@ -1463,7 +1529,16 @@ flowchart LR
   Tmkt_trade --> Vxc885xd569xbcf4xace0xc11c
   Tmkt_var_es --> Vxc885xd569xbcf4xace0xc11c
   Tmkt_var_es_portfolio --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_calc_schedule --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_capital_item --> Vxc885xd569xbcf4xace0xc11c
   Tncr_component --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_credit_risk --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_exposure --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_market_risk --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_op_risk --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_program --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_ratio --> Vxc885xd569xbcf4xace0xc11c
+  Tncr_required_capital --> Vxc885xd569xbcf4xace0xc11c
   Tagg_market_exposure --> Vxc9d1xacc4x20xc6d0xc7a5
   Tmkt_code_scope --> Vxcf54xb4dcx20xb9e4xd551
   Tmkt_ipv --> Vxcf55xd54f
@@ -1577,7 +1652,6 @@ flowchart LR
   Topr_rcsa_control --> Vxba54xb274x20xad6cxc870
   Topr_rcsa_scale --> Vxba54xb274x20xad6cxc870
   Topr_recovery --> Vxba54xb274x20xad6cxc870
-  Topr_capital --> Vxc190xc2e4xb7xd68cxc218
   Topr_loss_event --> Vxc190xc2e4xb7xd68cxc218
   Topr_recovery --> Vxc190xc2e4xb7xd68cxc218
   Tagg_operational_loss --> Vxc6b4xc601
@@ -2384,7 +2458,7 @@ flowchart LR
   end
   subgraph V["화면·서식"]
   direction TB
-    VNCRxb7xac74xc804xc131["NCR·건전성"]
+    VBISxb7xac74xc804xc131["BIS·건전성"]
     Vxac10xb3c5xbcf4xace0["감독보고"]
     Vxac80xc99d["검증"]
     Vxacbdxc601xc870xce58xb7xc81cxcd9c["경영조치·제출"]
@@ -2394,10 +2468,10 @@ flowchart LR
     Vxcf55xd54f["콕핏"]
     FORMS["감독서식 17개 모듈"]
   end
-  Tpru_balance_sheet --> VNCRxb7xac74xc804xc131
-  Tpru_camel --> VNCRxb7xac74xc804xc131
-  Tpru_liquidity_ratio --> VNCRxb7xac74xc804xc131
-  Tpru_prompt_action --> VNCRxb7xac74xc804xc131
+  Tpru_balance_sheet --> VBISxb7xac74xc804xc131
+  Tpru_camel --> VBISxb7xac74xc804xc131
+  Tpru_liquidity_ratio --> VBISxb7xac74xc804xc131
+  Tpru_prompt_action --> VBISxb7xac74xc804xc131
   Treg_form_check --> Vxac10xb3c5xbcf4xace0
   Treg_form_check --> Vxac80xc99d
   Treg_submission --> Vxacbdxc601xc870xce58xb7xc81cxcd9c
@@ -2506,10 +2580,10 @@ flowchart LR
     Tlex_position["lex_position (8,739행)"]
     Tlex_setting["lex_setting (25행)"]
     Tlex_substitution["lex_substitution (300행)"]
-    Tui_field_policy["ui_field_policy (3,359행)"]
+    Tui_field_policy["ui_field_policy (3,443행)"]
     Tui_layout_proposal["ui_layout_proposal (3행)"]
     Tui_query_plan["ui_query_plan (6행)"]
-    Tui_view["ui_view (384행)"]
+    Tui_view["ui_view (393행)"]
     Tval_audit_ledger["val_audit_ledger (23행)"]
     Tval_check["val_check (130행)"]
     Tval_independent_request["val_independent_request (1행)"]
@@ -2688,10 +2762,10 @@ flowchart LR
     Tlex_position["lex_position (8,739행)"]
     Tlex_setting["lex_setting (25행)"]
     Tlex_substitution["lex_substitution (300행)"]
-    Tui_field_policy["ui_field_policy (3,359행)"]
+    Tui_field_policy["ui_field_policy (3,443행)"]
     Tui_layout_proposal["ui_layout_proposal (3행)"]
     Tui_query_plan["ui_query_plan (6행)"]
-    Tui_view["ui_view (384행)"]
+    Tui_view["ui_view (393행)"]
     Tval_audit_ledger["val_audit_ledger (23행)"]
     Tval_check["val_check (130행)"]
     Tval_independent_target["val_independent_target (34행)"]
@@ -3034,6 +3108,7 @@ flowchart RL
   VAgentx20xc704xd5d8x20xad00xb9ac("Agent 위험 관리")
   VAgentx20xc704xd5d8xb3c4x20xb4f1xae09("Agent 위험도 등급")
   VBEELxb7PLGD("BEEL·PLGD")
+  VBISxb7xac74xc804xc131("BIS·건전성")
   VCCFx20xcd94xc815("CCF 추정")
   VDQxb7xb300xc0ac("DQ·대사")
   VECL("ECL")
@@ -3041,6 +3116,12 @@ flowchart RL
   VKRIxb7xd1b5xc81c("KRI·통제")
   VLGDx20xcd94xc815("LGD 추정")
   VLGDxb7EADx20xc2e4xce21xac80xc99d("LGD·EAD 실측검증")
+  VNCRx20xc0b0xcd9cx20xc77cxc815("NCR 산출 일정")
+  VNCRx20xc2dcxc7a5xc704xd5d8xc561("NCR 시장위험액")
+  VNCRx20xc2e0xc6a9xc704xd5d8xc561("NCR 신용위험액")
+  VNCRx20xc601xc5c5xc6a9xc21cxc790xbcf8("NCR 영업용순자본")
+  VNCRx20xc6b4xc601xc704xd5d8xc561("NCR 운영위험액")
+  VNCRx20xc775xc2a4xd3ecxc838("NCR 익스포져")
   VNCRxb7xac74xc804xc131("NCR·건전성")
   VPDx20xcd94xc815("PD 추정")
   VRDM("RDM")
@@ -3121,6 +3202,7 @@ flowchart RL
   VAgentx20xc704xd5d8xb3c4x20xb4f1xae09 -.->|8| B8
   VBEELxb7PLGD -.->|2| B8
   VBEELxb7PLGD -.->|5| B2
+  VBISxb7xac74xc804xc131 -.->|4| B7
   VCCFx20xcd94xc815 -.->|2| B8
   VCCFx20xcd94xc815 -.->|9| B2
   VDQxb7xb300xc0ac -.->|3| B1
@@ -3132,8 +3214,13 @@ flowchart RL
   VLGDx20xcd94xc815 -.->|10| B2
   VLGDxb7EADx20xc2e4xce21xac80xc99d -.->|2| B8
   VLGDxb7EADx20xc2e4xce21xac80xc99d -.->|4| B2
-  VNCRxb7xac74xc804xc131 -.->|4| B7
-  VNCRxb7xac74xc804xc131 -.->|1| B3
+  VNCRx20xc0b0xcd9cx20xc77cxc815 -.->|2| B3
+  VNCRx20xc2dcxc7a5xc704xd5d8xc561 -.->|1| B3
+  VNCRx20xc2e0xc6a9xc704xd5d8xc561 -.->|1| B3
+  VNCRx20xc601xc5c5xc6a9xc21cxc790xbcf8 -.->|2| B3
+  VNCRx20xc6b4xc601xc704xd5d8xc561 -.->|1| B3
+  VNCRx20xc775xc2a4xd3ecxc838 -.->|1| B3
+  VNCRxb7xac74xc804xc131 -.->|2| B3
   VPDx20xcd94xc815 -.->|2| B8
   VPDx20xcd94xc815 -.->|8| B2
   VRDM -.->|2| B8
@@ -3164,7 +3251,7 @@ flowchart RL
   Vxba54xb274x20xad6cxc870 -.->|47| B5
   Vxba54xb274x20xad6cxc870 -.->|66| B8
   Vxba54xb274x20xad6cxc870 -.->|6| B7
-  Vxba54xb274x20xad6cxc870 -.->|27| B3
+  Vxba54xb274x20xad6cxc870 -.->|36| B3
   Vxba54xb274x20xad6cxc870 -.->|72| B2
   Vxba54xb274x20xad6cxc870 -.->|13| B4
   Vxba54xb274x20xad6cxc870 -.->|43| B1
@@ -3186,7 +3273,7 @@ flowchart RL
   Vxc0acxace0xb7xacbdxbcf4xb7xc911xb2e8 -.->|4| B8
   Vxc0b0xcd9cx20xbc29xbc95xb860 -.->|2| B2
   Vxc0ddxc874xae30xac04 -.->|2| B5
-  Vxc190xc2e4xb7xd68cxc218 -.->|3| B4
+  Vxc190xc2e4xb7xd68cxc218 -.->|2| B4
   Vxc2dcxb098xb9acxc624x20xc124xc815 -.->|3| B8
   Vxc2dcxb098xb9acxc624x20xc124xc815 -.->|1| B1
   Vxc2dcxb098xb9acxc624x20xc124xc815 -.->|1| B6
@@ -3220,7 +3307,7 @@ flowchart RL
   Vxc885xd569xbcf4xace0xc11c -.->|47| B5
   Vxc885xd569xbcf4xace0xc11c -.->|66| B8
   Vxc885xd569xbcf4xace0xc11c -.->|6| B7
-  Vxc885xd569xbcf4xace0xc11c -.->|27| B3
+  Vxc885xd569xbcf4xace0xc11c -.->|36| B3
   Vxc885xd569xbcf4xace0xc11c -.->|72| B2
   Vxc885xd569xbcf4xace0xc11c -.->|13| B4
   Vxc885xd569xbcf4xace0xc11c -.->|43| B1
@@ -3273,6 +3360,7 @@ flowchart RL
 | Agent 위험 관리 | 9 | aig_agent_limit, aig_agent_observation, aig_contagion, aig_internal_addon, aig_limit_layer, aig_risk_appetite, aig_tier_backcheck, aig_tier_param, aig_weighted_usage |
 | Agent 위험도 등급 | 8 | aig_agent_unit, aig_tier_assessment, aig_tier_criteria, aig_tier_envelope, aig_tier_input, aig_tier_migration, aig_tier_policy, aig_tier_rule |
 | BEEL·PLGD | 7 | crm_beel_curve, crm_defaulted_lgd, crm_lgd_discount_rate, crm_plgd, crm_plgd_sensitivity, gov_role, gov_run_domain |
+| BIS·건전성 | 4 | pru_balance_sheet, pru_camel, pru_liquidity_ratio, pru_prompt_action |
 | CCF 추정 | 11 | crm_ccf_backtest, crm_ccf_estimate, crm_dev_sample, crm_estimation_param, crm_estimation_run, crm_facility_drawdown_history, crm_input_floor, crm_irb_scope, crm_moc_component, gov_role, gov_run_domain |
 | DQ·대사 | 3 | rdm_dq_result, rdm_dq_rule, rdm_reconciliation |
 | ECL | 7 | ecl_gl_reconciliation, ecl_macro_scenario, ecl_pma, ecl_provision_bridge, ecl_result, ecl_sicr_trigger_stat, ecl_stage_transition |
@@ -3280,7 +3368,13 @@ flowchart RL
 | KRI·통제 | 3 | gov_alert_policy, opr_control, opr_kri |
 | LGD 추정 | 12 | crm_default_observation, crm_dev_sample, crm_estimation_param, crm_estimation_run, crm_input_floor, crm_irb_scope, crm_lgd_discount_rate, crm_lgd_estimate, crm_moc_component, crm_recovery_history, gov_role, gov_run_domain |
 | LGD·EAD 실측검증 | 6 | crm_backtest_criteria, crm_ccf_backtest, crm_default_observation, crm_lgd_backtest, gov_role, gov_run_domain |
-| NCR·건전성 | 5 | ncr_component, pru_balance_sheet, pru_camel, pru_liquidity_ratio, pru_prompt_action |
+| NCR 산출 일정 | 2 | ncr_calc_schedule, ncr_program |
+| NCR 시장위험액 | 1 | ncr_market_risk |
+| NCR 신용위험액 | 1 | ncr_credit_risk |
+| NCR 영업용순자본 | 2 | ncr_capital_item, ncr_required_capital |
+| NCR 운영위험액 | 1 | ncr_op_risk |
+| NCR 익스포져 | 1 | ncr_exposure |
+| NCR·건전성 | 2 | ncr_component, ncr_ratio |
 | PD 추정 | 10 | crm_dev_sample, crm_estimation_param, crm_estimation_run, crm_input_floor, crm_irb_scope, crm_moc_component, crm_pd_estimate, crm_pd_yearly_dr, gov_role, gov_run_domain |
 | RDM | 45 | dat_mart_load, dat_retention_action, dat_retention_policy, gov_role, gov_run_domain, int_connector, int_connector_operation, int_connector_violation, int_delivery_attempt, int_inbound_contract, int_inbound_delivery, int_quarantine, int_retry_policy, lim_limit_definition, rdm_account_master, rdm_asset_quality, rdm_canonical_map, rdm_code_master, rdm_collateral, rdm_delinquency, rdm_derivative_master, rdm_derivative_underlying, rdm_dq_result, rdm_dq_rule, rdm_exposure, rdm_exposure_balance, rdm_ext_climate_indicator, rdm_ext_climate_series, rdm_ext_country, rdm_ext_source, rdm_fund_holding, rdm_fund_mandate, rdm_fund_master, rdm_guarantee, rdm_macro_indicator_master, rdm_netting_set, rdm_obligor, rdm_obligor_financial, rdm_product_master, rdm_reconciliation, rdm_sec_master, rdm_sec_pool, rdm_sec_tranche, rdm_snapshot, rdm_source_contract |
 | VaR·ES | 1 | mkt_var_es |
@@ -3302,7 +3396,7 @@ flowchart RL
 | 담보·보증 | 3 | rdm_collateral, rdm_guarantee, rdm_obligor_financial |
 | 등급 보정 | 1 | crm_pd_calibration |
 | 등급 전이 | 5 | crm_lgd_component, crm_pd_calibration, crm_performance, crm_rating_migration, rdm_code_master |
-| 메뉴 구조 | 303 | agent_activity, agent_killswitch, agent_registry, agg_alm_exposure, agg_credit_exposure, agg_market_exposure, agg_operational_loss, agg_stress_exposure, aig_adjustment, aig_agent_limit, aig_agent_observation, aig_agent_trace, aig_agent_unit, aig_contagion, aig_control_link, aig_internal_addon, aig_limit_layer, aig_redaction_rule, aig_risk_appetite, aig_tier_assessment, aig_tier_backcheck, aig_tier_criteria, aig_tier_envelope, aig_tier_input, aig_tier_migration, aig_tier_param, aig_tier_policy, aig_tier_rule, aig_weighted_usage, alm_behaviour_backtest, alm_behaviour_model, alm_behaviour_param, alm_behaviour_scenario_mult, alm_cashflow_behavioural, alm_cashflow_bucket, alm_cashflow_contract, alm_code_scope, alm_contract, alm_early_redemption_observation, alm_irrbb_bucket_pv, alm_irrbb_result, alm_irrbb_shock, alm_lcr_factor, alm_lcr_flow, alm_lcr_item, alm_liquidity_stress_param, alm_maturity_ladder, alm_nii_result, alm_nmd_balance_history, alm_nmd_core_method_compare, alm_nmd_param, alm_nsfr_factor, alm_nsfr_item, alm_post_shock_floor, alm_prepay_observation, alm_prepay_scurve_param, alm_product_terms, alm_rate_shock_param, alm_repricing_gap, alm_result, alm_scenario_def, alm_survival_path, alm_time_bucket, cap_stack, ccr_collateral_position, ccr_csa_term, ccr_margin_call, ccr_margin_dispute, chg_change_request, chg_impact_map, chg_regression_test, clm_fe_borrower_input, clm_fe_borrower_result, clm_fe_breakdown, clm_fe_emission_input, clm_fe_exception, clm_fe_param, clm_fe_sector_factor, clm_fe_sector_map, clm_fe_sensitivity, clm_fe_summary, crm_allocation, crm_backtest_criteria, crm_backtest_result, crm_beel_curve, crm_capm_estimate, crm_capm_observation, crm_ccf_backtest, crm_ccf_estimate, crm_code_scope, crm_collateral_link, crm_collateral_terms, crm_default_history, crm_default_observation, crm_defaulted_lgd, crm_dev_sample, crm_estimation_param, crm_estimation_run, crm_ews_signal, crm_exposure_terms, crm_facility_drawdown_history, crm_input_floor, crm_irb_scope, crm_lgd_backtest, crm_lgd_component, crm_lgd_discount_rate, crm_lgd_estimate, crm_lifecycle_compliance, crm_lifecycle_event, crm_mitigation_param, crm_moc_component, crm_model, crm_model_governance, crm_obligor_axis_score, crm_obligor_score, crm_override, crm_override_performance, crm_override_reason, crm_pd_calibration, crm_pd_estimate, crm_pd_yearly_dr, crm_performance, crm_plgd, crm_plgd_sensitivity, crm_qualitative_assessment, crm_qualitative_item, crm_rating, crm_rating_migration, crm_rating_requirement, crm_recovery_history, crm_representativeness, crm_sample_representativeness, crm_scorecard_axis, crm_scorecard_bin, crm_scorecard_factor, crm_scorecard_param, dat_mart_load, dat_retention_action, dat_retention_policy, disc_climate_applicability, disc_climate_calendar, disc_climate_fact, disc_climate_jurisdiction, disc_irrbb_table6, disc_irrbb_table7_qualitative, disc_irrbb_table7_quantitative, ecl_gl_reconciliation, ecl_macro_scenario, ecl_pma, ecl_provision_bridge, ecl_result, ecl_sicr_trigger_stat, ecl_stage_transition, gov_access_decision, gov_alert_policy, gov_approval, gov_audit_chain, gov_change_control, gov_change_gate, gov_change_impact, gov_change_policy, gov_change_request, gov_evidence_edge, gov_evidence_node, gov_exception_action, gov_model_stage, gov_model_state, gov_model_transition, gov_price_source_rank, gov_pricing_control, gov_pricing_gap, gov_pricing_result, gov_role, gov_role_permission, gov_run_domain, gov_run_issue, gov_sod_conflict, gov_unified_run, gov_user_role, icaap_capital_map, icaap_materiality, icaap_materiality_policy, icaap_risk_taxonomy, int_connector, int_connector_operation, int_connector_violation, int_delivery_attempt, int_engine_adapter, int_engine_io, int_feed_field_map, int_feed_health, int_inbound_contract, int_inbound_delivery, int_market_feed, int_quarantine, int_retry_policy, kr_auto_option_param, kr_irrbb_governance, kr_nmd_category, kr_retail_behavioural_scope, kr_retail_criteria, lex_aggregate, lex_connected_group, lex_exemption, lex_exposure_measure, lex_lookthrough, lex_position, lex_setting, lex_substitution, lim_limit_definition, liq_funding_concentration, liq_funding_ladder, liq_funding_limit, liq_funding_trade, mkt_backtest_exception, mkt_code_scope, mkt_derivative_sensitivity, mkt_ipv, mkt_portfolio, mkt_portfolio_capital, mkt_position, mkt_pricing_model, mkt_product, mkt_product_model_map, mkt_risk_factor, mkt_trade, mkt_var_es, mkt_var_es_portfolio, ncr_component, opr_capital, opr_close_gate, opr_close_task, opr_code_scope, opr_control, opr_kri, opr_loss_event, opr_rcsa_action, opr_rcsa_assessment, opr_rcsa_control, opr_rcsa_scale, opr_recovery, pru_balance_sheet, pru_camel, pru_liquidity_ratio, pru_prompt_action, rdm_account_master, rdm_asset_quality, rdm_canonical_map, rdm_code_master, rdm_collateral, rdm_delinquency, rdm_derivative_master, rdm_derivative_underlying, rdm_dq_result, rdm_dq_rule, rdm_exposure, rdm_exposure_balance, rdm_ext_climate_indicator, rdm_ext_climate_series, rdm_ext_country, rdm_ext_source, rdm_fund_holding, rdm_fund_mandate, rdm_fund_master, rdm_guarantee, rdm_macro_indicator_master, rdm_netting_set, rdm_obligor, rdm_obligor_financial, rdm_product_master, rdm_reconciliation, rdm_sec_master, rdm_sec_pool, rdm_sec_tranche, rdm_snapshot, rdm_source_contract, reg_form_check, reg_submission, rwa_crm_allocation, rwa_fund_result, rwa_irb_pool, rwa_market_component, rwa_operational_bi, rwa_output_floor, rwa_result, rwa_sa_bucket, rwa_sec_result, st_action_playbook, st_ai_impact, st_ai_param, st_ai_path, st_ai_reverse, st_ai_scenario, st_calc_trace, st_capital_path, st_management_action, ui_field_policy, ui_layout_proposal, ui_query_plan, ui_view, val_audit_ledger, val_check, val_independent_target |
+| 메뉴 구조 | 312 | agent_activity, agent_killswitch, agent_registry, agg_alm_exposure, agg_credit_exposure, agg_market_exposure, agg_operational_loss, agg_stress_exposure, aig_adjustment, aig_agent_limit, aig_agent_observation, aig_agent_trace, aig_agent_unit, aig_contagion, aig_control_link, aig_internal_addon, aig_limit_layer, aig_redaction_rule, aig_risk_appetite, aig_tier_assessment, aig_tier_backcheck, aig_tier_criteria, aig_tier_envelope, aig_tier_input, aig_tier_migration, aig_tier_param, aig_tier_policy, aig_tier_rule, aig_weighted_usage, alm_behaviour_backtest, alm_behaviour_model, alm_behaviour_param, alm_behaviour_scenario_mult, alm_cashflow_behavioural, alm_cashflow_bucket, alm_cashflow_contract, alm_code_scope, alm_contract, alm_early_redemption_observation, alm_irrbb_bucket_pv, alm_irrbb_result, alm_irrbb_shock, alm_lcr_factor, alm_lcr_flow, alm_lcr_item, alm_liquidity_stress_param, alm_maturity_ladder, alm_nii_result, alm_nmd_balance_history, alm_nmd_core_method_compare, alm_nmd_param, alm_nsfr_factor, alm_nsfr_item, alm_post_shock_floor, alm_prepay_observation, alm_prepay_scurve_param, alm_product_terms, alm_rate_shock_param, alm_repricing_gap, alm_result, alm_scenario_def, alm_survival_path, alm_time_bucket, cap_stack, ccr_collateral_position, ccr_csa_term, ccr_margin_call, ccr_margin_dispute, chg_change_request, chg_impact_map, chg_regression_test, clm_fe_borrower_input, clm_fe_borrower_result, clm_fe_breakdown, clm_fe_emission_input, clm_fe_exception, clm_fe_param, clm_fe_sector_factor, clm_fe_sector_map, clm_fe_sensitivity, clm_fe_summary, crm_allocation, crm_backtest_criteria, crm_backtest_result, crm_beel_curve, crm_capm_estimate, crm_capm_observation, crm_ccf_backtest, crm_ccf_estimate, crm_code_scope, crm_collateral_link, crm_collateral_terms, crm_default_history, crm_default_observation, crm_defaulted_lgd, crm_dev_sample, crm_estimation_param, crm_estimation_run, crm_ews_signal, crm_exposure_terms, crm_facility_drawdown_history, crm_input_floor, crm_irb_scope, crm_lgd_backtest, crm_lgd_component, crm_lgd_discount_rate, crm_lgd_estimate, crm_lifecycle_compliance, crm_lifecycle_event, crm_mitigation_param, crm_moc_component, crm_model, crm_model_governance, crm_obligor_axis_score, crm_obligor_score, crm_override, crm_override_performance, crm_override_reason, crm_pd_calibration, crm_pd_estimate, crm_pd_yearly_dr, crm_performance, crm_plgd, crm_plgd_sensitivity, crm_qualitative_assessment, crm_qualitative_item, crm_rating, crm_rating_migration, crm_rating_requirement, crm_recovery_history, crm_representativeness, crm_sample_representativeness, crm_scorecard_axis, crm_scorecard_bin, crm_scorecard_factor, crm_scorecard_param, dat_mart_load, dat_retention_action, dat_retention_policy, disc_climate_applicability, disc_climate_calendar, disc_climate_fact, disc_climate_jurisdiction, disc_irrbb_table6, disc_irrbb_table7_qualitative, disc_irrbb_table7_quantitative, ecl_gl_reconciliation, ecl_macro_scenario, ecl_pma, ecl_provision_bridge, ecl_result, ecl_sicr_trigger_stat, ecl_stage_transition, gov_access_decision, gov_alert_policy, gov_approval, gov_audit_chain, gov_change_control, gov_change_gate, gov_change_impact, gov_change_policy, gov_change_request, gov_evidence_edge, gov_evidence_node, gov_exception_action, gov_model_stage, gov_model_state, gov_model_transition, gov_price_source_rank, gov_pricing_control, gov_pricing_gap, gov_pricing_result, gov_role, gov_role_permission, gov_run_domain, gov_run_issue, gov_sod_conflict, gov_unified_run, gov_user_role, icaap_capital_map, icaap_materiality, icaap_materiality_policy, icaap_risk_taxonomy, int_connector, int_connector_operation, int_connector_violation, int_delivery_attempt, int_engine_adapter, int_engine_io, int_feed_field_map, int_feed_health, int_inbound_contract, int_inbound_delivery, int_market_feed, int_quarantine, int_retry_policy, kr_auto_option_param, kr_irrbb_governance, kr_nmd_category, kr_retail_behavioural_scope, kr_retail_criteria, lex_aggregate, lex_connected_group, lex_exemption, lex_exposure_measure, lex_lookthrough, lex_position, lex_setting, lex_substitution, lim_limit_definition, liq_funding_concentration, liq_funding_ladder, liq_funding_limit, liq_funding_trade, mkt_backtest_exception, mkt_code_scope, mkt_derivative_sensitivity, mkt_ipv, mkt_portfolio, mkt_portfolio_capital, mkt_position, mkt_pricing_model, mkt_product, mkt_product_model_map, mkt_risk_factor, mkt_trade, mkt_var_es, mkt_var_es_portfolio, ncr_calc_schedule, ncr_capital_item, ncr_component, ncr_credit_risk, ncr_exposure, ncr_market_risk, ncr_op_risk, ncr_program, ncr_ratio, ncr_required_capital, opr_capital, opr_close_gate, opr_close_task, opr_code_scope, opr_control, opr_kri, opr_loss_event, opr_rcsa_action, opr_rcsa_assessment, opr_rcsa_control, opr_rcsa_scale, opr_recovery, pru_balance_sheet, pru_camel, pru_liquidity_ratio, pru_prompt_action, rdm_account_master, rdm_asset_quality, rdm_canonical_map, rdm_code_master, rdm_collateral, rdm_delinquency, rdm_derivative_master, rdm_derivative_underlying, rdm_dq_result, rdm_dq_rule, rdm_exposure, rdm_exposure_balance, rdm_ext_climate_indicator, rdm_ext_climate_series, rdm_ext_country, rdm_ext_source, rdm_fund_holding, rdm_fund_mandate, rdm_fund_master, rdm_guarantee, rdm_macro_indicator_master, rdm_netting_set, rdm_obligor, rdm_obligor_financial, rdm_product_master, rdm_reconciliation, rdm_sec_master, rdm_sec_pool, rdm_sec_tranche, rdm_snapshot, rdm_source_contract, reg_form_check, reg_submission, rwa_crm_allocation, rwa_fund_result, rwa_irb_pool, rwa_market_component, rwa_operational_bi, rwa_output_floor, rwa_result, rwa_sa_bucket, rwa_sec_result, st_action_playbook, st_ai_impact, st_ai_param, st_ai_path, st_ai_reverse, st_ai_scenario, st_calc_trace, st_capital_path, st_management_action, ui_field_policy, ui_layout_proposal, ui_query_plan, ui_view, val_audit_ledger, val_check, val_independent_target |
 | 모형 거버넌스 | 9 | crm_backtest_criteria, crm_backtest_result, crm_ccf_backtest, crm_lgd_backtest, crm_model_governance, crm_representativeness, crm_sample_representativeness, gov_role, gov_run_domain |
 | 모형 수명주기 | 3 | gov_model_stage, gov_model_state, gov_model_transition |
 | 모형 인벤토리 | 3 | crm_model, crm_pd_calibration, crm_performance |
@@ -3318,7 +3412,7 @@ flowchart RL
 | 산출 방법론 | 2 | rwa_fund_result, rwa_sec_result |
 | 상업성 | 0 | (없음) |
 | 생존기간 | 2 | alm_liquidity_stress_param, alm_survival_path |
-| 손실·회수 | 3 | opr_capital, opr_loss_event, opr_recovery |
+| 손실·회수 | 2 | opr_loss_event, opr_recovery |
 | 시나리오 설정 | 5 | chg_change_request, chg_impact_map, chg_regression_test, rdm_canonical_map, st_calc_trace |
 | 시뮬레이션 | 0 | (없음) |
 | 시장 | 26 | agg_market_exposure, ccr_collateral_position, ccr_csa_term, ccr_margin_call, ccr_margin_dispute, gov_price_source_rank, gov_pricing_control, gov_pricing_gap, gov_pricing_result, int_feed_field_map, int_feed_health, int_market_feed, mkt_backtest_exception, mkt_code_scope, mkt_derivative_sensitivity, mkt_ipv, mkt_portfolio, mkt_portfolio_capital, mkt_position, mkt_pricing_model, mkt_product, mkt_product_model_map, mkt_risk_factor, mkt_trade, mkt_var_es, mkt_var_es_portfolio |
@@ -3346,7 +3440,7 @@ flowchart RL
 | 정보흐름·마스킹 | 5 | agent_registry, aig_agent_trace, aig_redaction_rule, ui_field_policy, ui_view |
 | 조기경보 | 1 | crm_ews_signal |
 | 조회 거버넌스 | 3 | ui_layout_proposal, ui_query_plan, ui_view |
-| 종합보고서 | 303 | agent_activity, agent_killswitch, agent_registry, agg_alm_exposure, agg_credit_exposure, agg_market_exposure, agg_operational_loss, agg_stress_exposure, aig_adjustment, aig_agent_limit, aig_agent_observation, aig_agent_trace, aig_agent_unit, aig_contagion, aig_control_link, aig_internal_addon, aig_limit_layer, aig_redaction_rule, aig_risk_appetite, aig_tier_assessment, aig_tier_backcheck, aig_tier_criteria, aig_tier_envelope, aig_tier_input, aig_tier_migration, aig_tier_param, aig_tier_policy, aig_tier_rule, aig_weighted_usage, alm_behaviour_backtest, alm_behaviour_model, alm_behaviour_param, alm_behaviour_scenario_mult, alm_cashflow_behavioural, alm_cashflow_bucket, alm_cashflow_contract, alm_code_scope, alm_contract, alm_early_redemption_observation, alm_irrbb_bucket_pv, alm_irrbb_result, alm_irrbb_shock, alm_lcr_factor, alm_lcr_flow, alm_lcr_item, alm_liquidity_stress_param, alm_maturity_ladder, alm_nii_result, alm_nmd_balance_history, alm_nmd_core_method_compare, alm_nmd_param, alm_nsfr_factor, alm_nsfr_item, alm_post_shock_floor, alm_prepay_observation, alm_prepay_scurve_param, alm_product_terms, alm_rate_shock_param, alm_repricing_gap, alm_result, alm_scenario_def, alm_survival_path, alm_time_bucket, cap_stack, ccr_collateral_position, ccr_csa_term, ccr_margin_call, ccr_margin_dispute, chg_change_request, chg_impact_map, chg_regression_test, clm_fe_borrower_input, clm_fe_borrower_result, clm_fe_breakdown, clm_fe_emission_input, clm_fe_exception, clm_fe_param, clm_fe_sector_factor, clm_fe_sector_map, clm_fe_sensitivity, clm_fe_summary, crm_allocation, crm_backtest_criteria, crm_backtest_result, crm_beel_curve, crm_capm_estimate, crm_capm_observation, crm_ccf_backtest, crm_ccf_estimate, crm_code_scope, crm_collateral_link, crm_collateral_terms, crm_default_history, crm_default_observation, crm_defaulted_lgd, crm_dev_sample, crm_estimation_param, crm_estimation_run, crm_ews_signal, crm_exposure_terms, crm_facility_drawdown_history, crm_input_floor, crm_irb_scope, crm_lgd_backtest, crm_lgd_component, crm_lgd_discount_rate, crm_lgd_estimate, crm_lifecycle_compliance, crm_lifecycle_event, crm_mitigation_param, crm_moc_component, crm_model, crm_model_governance, crm_obligor_axis_score, crm_obligor_score, crm_override, crm_override_performance, crm_override_reason, crm_pd_calibration, crm_pd_estimate, crm_pd_yearly_dr, crm_performance, crm_plgd, crm_plgd_sensitivity, crm_qualitative_assessment, crm_qualitative_item, crm_rating, crm_rating_migration, crm_rating_requirement, crm_recovery_history, crm_representativeness, crm_sample_representativeness, crm_scorecard_axis, crm_scorecard_bin, crm_scorecard_factor, crm_scorecard_param, dat_mart_load, dat_retention_action, dat_retention_policy, disc_climate_applicability, disc_climate_calendar, disc_climate_fact, disc_climate_jurisdiction, disc_irrbb_table6, disc_irrbb_table7_qualitative, disc_irrbb_table7_quantitative, ecl_gl_reconciliation, ecl_macro_scenario, ecl_pma, ecl_provision_bridge, ecl_result, ecl_sicr_trigger_stat, ecl_stage_transition, gov_access_decision, gov_alert_policy, gov_approval, gov_audit_chain, gov_change_control, gov_change_gate, gov_change_impact, gov_change_policy, gov_change_request, gov_evidence_edge, gov_evidence_node, gov_exception_action, gov_model_stage, gov_model_state, gov_model_transition, gov_price_source_rank, gov_pricing_control, gov_pricing_gap, gov_pricing_result, gov_role, gov_role_permission, gov_run_domain, gov_run_issue, gov_sod_conflict, gov_unified_run, gov_user_role, icaap_capital_map, icaap_materiality, icaap_materiality_policy, icaap_risk_taxonomy, int_connector, int_connector_operation, int_connector_violation, int_delivery_attempt, int_engine_adapter, int_engine_io, int_feed_field_map, int_feed_health, int_inbound_contract, int_inbound_delivery, int_market_feed, int_quarantine, int_retry_policy, kr_auto_option_param, kr_irrbb_governance, kr_nmd_category, kr_retail_behavioural_scope, kr_retail_criteria, lex_aggregate, lex_connected_group, lex_exemption, lex_exposure_measure, lex_lookthrough, lex_position, lex_setting, lex_substitution, lim_limit_definition, liq_funding_concentration, liq_funding_ladder, liq_funding_limit, liq_funding_trade, mkt_backtest_exception, mkt_code_scope, mkt_derivative_sensitivity, mkt_ipv, mkt_portfolio, mkt_portfolio_capital, mkt_position, mkt_pricing_model, mkt_product, mkt_product_model_map, mkt_risk_factor, mkt_trade, mkt_var_es, mkt_var_es_portfolio, ncr_component, opr_capital, opr_close_gate, opr_close_task, opr_code_scope, opr_control, opr_kri, opr_loss_event, opr_rcsa_action, opr_rcsa_assessment, opr_rcsa_control, opr_rcsa_scale, opr_recovery, pru_balance_sheet, pru_camel, pru_liquidity_ratio, pru_prompt_action, rdm_account_master, rdm_asset_quality, rdm_canonical_map, rdm_code_master, rdm_collateral, rdm_delinquency, rdm_derivative_master, rdm_derivative_underlying, rdm_dq_result, rdm_dq_rule, rdm_exposure, rdm_exposure_balance, rdm_ext_climate_indicator, rdm_ext_climate_series, rdm_ext_country, rdm_ext_source, rdm_fund_holding, rdm_fund_mandate, rdm_fund_master, rdm_guarantee, rdm_macro_indicator_master, rdm_netting_set, rdm_obligor, rdm_obligor_financial, rdm_product_master, rdm_reconciliation, rdm_sec_master, rdm_sec_pool, rdm_sec_tranche, rdm_snapshot, rdm_source_contract, reg_form_check, reg_submission, rwa_crm_allocation, rwa_fund_result, rwa_irb_pool, rwa_market_component, rwa_operational_bi, rwa_output_floor, rwa_result, rwa_sa_bucket, rwa_sec_result, st_action_playbook, st_ai_impact, st_ai_param, st_ai_path, st_ai_reverse, st_ai_scenario, st_calc_trace, st_capital_path, st_management_action, ui_field_policy, ui_layout_proposal, ui_query_plan, ui_view, val_audit_ledger, val_check, val_independent_target |
+| 종합보고서 | 312 | agent_activity, agent_killswitch, agent_registry, agg_alm_exposure, agg_credit_exposure, agg_market_exposure, agg_operational_loss, agg_stress_exposure, aig_adjustment, aig_agent_limit, aig_agent_observation, aig_agent_trace, aig_agent_unit, aig_contagion, aig_control_link, aig_internal_addon, aig_limit_layer, aig_redaction_rule, aig_risk_appetite, aig_tier_assessment, aig_tier_backcheck, aig_tier_criteria, aig_tier_envelope, aig_tier_input, aig_tier_migration, aig_tier_param, aig_tier_policy, aig_tier_rule, aig_weighted_usage, alm_behaviour_backtest, alm_behaviour_model, alm_behaviour_param, alm_behaviour_scenario_mult, alm_cashflow_behavioural, alm_cashflow_bucket, alm_cashflow_contract, alm_code_scope, alm_contract, alm_early_redemption_observation, alm_irrbb_bucket_pv, alm_irrbb_result, alm_irrbb_shock, alm_lcr_factor, alm_lcr_flow, alm_lcr_item, alm_liquidity_stress_param, alm_maturity_ladder, alm_nii_result, alm_nmd_balance_history, alm_nmd_core_method_compare, alm_nmd_param, alm_nsfr_factor, alm_nsfr_item, alm_post_shock_floor, alm_prepay_observation, alm_prepay_scurve_param, alm_product_terms, alm_rate_shock_param, alm_repricing_gap, alm_result, alm_scenario_def, alm_survival_path, alm_time_bucket, cap_stack, ccr_collateral_position, ccr_csa_term, ccr_margin_call, ccr_margin_dispute, chg_change_request, chg_impact_map, chg_regression_test, clm_fe_borrower_input, clm_fe_borrower_result, clm_fe_breakdown, clm_fe_emission_input, clm_fe_exception, clm_fe_param, clm_fe_sector_factor, clm_fe_sector_map, clm_fe_sensitivity, clm_fe_summary, crm_allocation, crm_backtest_criteria, crm_backtest_result, crm_beel_curve, crm_capm_estimate, crm_capm_observation, crm_ccf_backtest, crm_ccf_estimate, crm_code_scope, crm_collateral_link, crm_collateral_terms, crm_default_history, crm_default_observation, crm_defaulted_lgd, crm_dev_sample, crm_estimation_param, crm_estimation_run, crm_ews_signal, crm_exposure_terms, crm_facility_drawdown_history, crm_input_floor, crm_irb_scope, crm_lgd_backtest, crm_lgd_component, crm_lgd_discount_rate, crm_lgd_estimate, crm_lifecycle_compliance, crm_lifecycle_event, crm_mitigation_param, crm_moc_component, crm_model, crm_model_governance, crm_obligor_axis_score, crm_obligor_score, crm_override, crm_override_performance, crm_override_reason, crm_pd_calibration, crm_pd_estimate, crm_pd_yearly_dr, crm_performance, crm_plgd, crm_plgd_sensitivity, crm_qualitative_assessment, crm_qualitative_item, crm_rating, crm_rating_migration, crm_rating_requirement, crm_recovery_history, crm_representativeness, crm_sample_representativeness, crm_scorecard_axis, crm_scorecard_bin, crm_scorecard_factor, crm_scorecard_param, dat_mart_load, dat_retention_action, dat_retention_policy, disc_climate_applicability, disc_climate_calendar, disc_climate_fact, disc_climate_jurisdiction, disc_irrbb_table6, disc_irrbb_table7_qualitative, disc_irrbb_table7_quantitative, ecl_gl_reconciliation, ecl_macro_scenario, ecl_pma, ecl_provision_bridge, ecl_result, ecl_sicr_trigger_stat, ecl_stage_transition, gov_access_decision, gov_alert_policy, gov_approval, gov_audit_chain, gov_change_control, gov_change_gate, gov_change_impact, gov_change_policy, gov_change_request, gov_evidence_edge, gov_evidence_node, gov_exception_action, gov_model_stage, gov_model_state, gov_model_transition, gov_price_source_rank, gov_pricing_control, gov_pricing_gap, gov_pricing_result, gov_role, gov_role_permission, gov_run_domain, gov_run_issue, gov_sod_conflict, gov_unified_run, gov_user_role, icaap_capital_map, icaap_materiality, icaap_materiality_policy, icaap_risk_taxonomy, int_connector, int_connector_operation, int_connector_violation, int_delivery_attempt, int_engine_adapter, int_engine_io, int_feed_field_map, int_feed_health, int_inbound_contract, int_inbound_delivery, int_market_feed, int_quarantine, int_retry_policy, kr_auto_option_param, kr_irrbb_governance, kr_nmd_category, kr_retail_behavioural_scope, kr_retail_criteria, lex_aggregate, lex_connected_group, lex_exemption, lex_exposure_measure, lex_lookthrough, lex_position, lex_setting, lex_substitution, lim_limit_definition, liq_funding_concentration, liq_funding_ladder, liq_funding_limit, liq_funding_trade, mkt_backtest_exception, mkt_code_scope, mkt_derivative_sensitivity, mkt_ipv, mkt_portfolio, mkt_portfolio_capital, mkt_position, mkt_pricing_model, mkt_product, mkt_product_model_map, mkt_risk_factor, mkt_trade, mkt_var_es, mkt_var_es_portfolio, ncr_calc_schedule, ncr_capital_item, ncr_component, ncr_credit_risk, ncr_exposure, ncr_market_risk, ncr_op_risk, ncr_program, ncr_ratio, ncr_required_capital, opr_capital, opr_close_gate, opr_close_task, opr_code_scope, opr_control, opr_kri, opr_loss_event, opr_rcsa_action, opr_rcsa_assessment, opr_rcsa_control, opr_rcsa_scale, opr_recovery, pru_balance_sheet, pru_camel, pru_liquidity_ratio, pru_prompt_action, rdm_account_master, rdm_asset_quality, rdm_canonical_map, rdm_code_master, rdm_collateral, rdm_delinquency, rdm_derivative_master, rdm_derivative_underlying, rdm_dq_result, rdm_dq_rule, rdm_exposure, rdm_exposure_balance, rdm_ext_climate_indicator, rdm_ext_climate_series, rdm_ext_country, rdm_ext_source, rdm_fund_holding, rdm_fund_mandate, rdm_fund_master, rdm_guarantee, rdm_macro_indicator_master, rdm_netting_set, rdm_obligor, rdm_obligor_financial, rdm_product_master, rdm_reconciliation, rdm_sec_master, rdm_sec_pool, rdm_sec_tranche, rdm_snapshot, rdm_source_contract, reg_form_check, reg_submission, rwa_crm_allocation, rwa_fund_result, rwa_irb_pool, rwa_market_component, rwa_operational_bi, rwa_output_floor, rwa_result, rwa_sa_bucket, rwa_sec_result, st_action_playbook, st_ai_impact, st_ai_param, st_ai_path, st_ai_reverse, st_ai_scenario, st_calc_trace, st_capital_path, st_management_action, ui_field_policy, ui_layout_proposal, ui_query_plan, ui_view, val_audit_ledger, val_check, val_independent_target |
 | 집계 원장 | 5 | agg_alm_exposure, agg_credit_exposure, agg_market_exposure, agg_operational_loss, agg_stress_exposure |
 | 집합투자증권 | 4 | rdm_fund_holding, rdm_fund_mandate, rdm_fund_master, rwa_fund_result |
 | 코드 마스터 | 1 | rdm_code_master |

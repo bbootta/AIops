@@ -779,6 +779,48 @@ def test_menu_structure_screen_reorders_and_hides_without_reload(page):
     assert page.errors == []
 
 
+def test_menu_structure_marks_each_screen_by_regime_and_filters(page):
+    """메뉴 구조 화면은 화면마다 공통·BIS·NCR 표식을 붙이고 상충 화면에는 대응 화면을
+    적는다. 구분 칩으로 거르면 트리와 근거표가 같이 줄고, 거르는 동안 옮기기는 막힌다."""
+    _tab_named(page, "메뉴 구조")
+    rows_js = """()=>[...document.querySelectorAll('section.on .navedit .nrow')].map(r=>{
+      const p=r.querySelector('.nrg .pill'),a=r.querySelector('.nrg span:not(.pill)');
+      return [r.querySelector('.nlab').textContent,p?p.textContent:null,a?a.textContent:null,
+              [...r.querySelectorAll('button')].slice(0,2).every(b=>b.disabled)]})"""
+    by = {lab: (sc, alt) for lab, sc, alt, _ in page.evaluate(rows_js)}
+    assert by["신용 RWA"] == ("BIS", "↔ NCR 신용위험액")
+    assert by["NCR 신용위험액"] == ("NCR", "↔ 신용 RWA")
+    assert by["BIS·건전성"] == ("BIS", "↔ NCR·건전성")
+    assert by["ECL"] == ("공통", None)
+    assert by["위험가중자산(RWA)"] == (None, None)           # 그룹 행에는 표식이 없다
+    chips = page.evaluate(
+        "[...document.querySelectorAll('section.on .chips .chip')].map(b=>b.textContent)")
+    import collections
+    import re
+    from risk_lib.ui_studio import app as uiapp
+    src = Path(uiapp.__file__).read_text(encoding="utf-8")
+    counts = collections.Counter(re.findall(r"^  '[^']+':\['(공통|BIS|NCR)',", src, re.M))
+    assert chips == [f"전체 화면 {sum(counts.values())}", f"공통 {counts['공통']}",
+                     f"BIS {counts['BIS']}", f"NCR {counts['NCR']}"]
+    page.evaluate("""()=>[...document.querySelectorAll('section.on .chips .chip')]
+      .find(b=>b.textContent.startsWith('NCR')).click()""")
+    page.wait_for_timeout(150)
+    rows = page.evaluate(rows_js)
+    leaves = {lab for lab, sc, _, _ in rows if sc}
+    assert leaves == {"NCR·건전성", "NCR 익스포져", "NCR 시장위험액", "NCR 신용위험액",
+                      "NCR 운영위험액", "NCR 영업용순자본", "NCR 산출 일정"}
+    assert {lab for lab, sc, _, _ in rows if not sc} == {"보고서", "순자본비율(NCR)"}
+    assert all(locked for *_, locked in rows)
+    grounds = page.evaluate("""()=>{const c=[...document.querySelectorAll('section.on .card')]
+      .find(x=>x.querySelector('h3').textContent==='규제 구분 근거');
+      return [...c.querySelectorAll('tbody tr')].map(r=>r.children[2].textContent)}""")
+    assert grounds == ["NCR"] * 7
+    page.evaluate("""()=>[...document.querySelectorAll('section.on .chips .chip')][0].click()""")
+    page.wait_for_timeout(150)
+    assert page.locator("section.on .navedit .nrow").count() > 80
+    assert page.errors == []
+
+
 def test_ai_risk_overview_renders_from_the_governance_ledgers(page):
     """AI 리스크 개요는 레지스트리·승인·비상정지 원장에서 값을 세고, 요건 76건과
     해설서 화면 12종 대응표를 붙인다. 운영 반영 권한이 있는 에이전트는 0건이다."""
