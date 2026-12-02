@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import importlib
 import math
 
@@ -174,9 +175,42 @@ def test_quarter_end_with_the_gate_pending_stops_at_the_gate():
     by = df.set_index("schedule_id")
     assert by.loc["NCR-S04", "blocked_by"] == "NCR-S03"
     assert by.loc["NCR-S06", "blocked_by"] == "NCR-S04"
-    assert by.loc["NCR-S04", "due_date"] == "2026-10-31"
-    assert by.loc["NCR-S05", "due_date"] == "2026-11-14"        # 분기 말일 + 45일
+    assert by.loc["NCR-S04", "due_date"] == "2026-11-02"        # 10-31 이 토요일
+    assert by.loc["NCR-S05", "due_date"] == "2026-11-16"        # 분기 말일 + 45일 (11-14 토요일)
+    assert "2026-10-31(토)" in by.loc["NCR-S04", "note"]
     assert by.loc["NCR-S01", "due_date"] == "2026-09-30"
+
+
+def test_due_dates_roll_past_saturdays_and_holidays():
+    """민법 제161조: 말일이 토요일·공휴일이면 토요일·공휴일이 아닌 다음 날로 넘긴다."""
+    for raw, want in (("2026-11-14", "2026-11-16"),     # 토 → 월
+                      ("2026-02-28", "2026-03-03"),     # 토 → 삼일절(일) → 대체공휴일(월) → 화
+                      ("2026-02-14", "2026-02-19"),     # 토 → 일 → 설 연휴 16~18일 → 목
+                      ("2027-08-14", "2027-08-17"),     # 토 → 광복절(일) → 대체공휴일(월) → 화
+                      ("2027-01-31", "2027-02-01"),     # 일 → 월
+                      ("2026-11-30", "2026-11-30")):    # 평일은 그대로
+        got, why = S._roll(dt.date.fromisoformat(raw))
+        assert got.isoformat() == want, raw
+        assert (raw in why) == (raw != want), raw
+    got, why = S._roll(dt.date(2028, 1, 1))              # 표가 없는 해는 토·일만 본다
+    assert got == dt.date(2028, 1, 3) and "2028년 공휴일 표가 없어" in why
+    for year, days in S._KR_HOLIDAYS.items():
+        assert {dt.date.fromisoformat(x).year for x in days} == {year}
+    df = S.schedule_for(_tables(ncr=0.8), asof="2026-09-30", institution_type="증권",
+                        country="KR")
+    by = df.set_index("schedule_id")
+    assert by.loc["NCR-S07", "due_date"] == by.loc["NCR-S01", "due_date"] == "2026-09-30"
+
+
+def test_reporting_bases_are_checked_against_current_law():
+    """보고 단계의 근거는 현행 조문으로 대조했다. 일별 산정만 해설서 근거다."""
+    df = S.build_schedule({}, asof="2026-09-30", applies=True).set_index("schedule_id")
+    assert df["basis_status"].to_dict() == {
+        "NCR-S01": "해설서", "NCR-S02": "내부 기준", "NCR-S03": "내부 기준",
+        "NCR-S04": "현행 조문", "NCR-S05": "현행 조문", "NCR-S06": "현행 조문",
+        "NCR-S07": "현행 조문"}
+    assert df.loc["NCR-S04", "citation"].startswith("자본시장법 제33조④")
+    assert df.loc["NCR-S07", "citation"] == "금융투자업규정 제3-26조④1"
 
 
 def test_an_approved_gate_releases_the_reporting_steps():

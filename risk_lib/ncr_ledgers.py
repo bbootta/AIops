@@ -319,8 +319,8 @@ def op_frame(n, asof: str) -> pd.DataFrame:
             "운영위험액": op.total}
     notes = {"위험관리등급 조정": (f"평가등급 {op.grade}" if op.grade is not None
                               else "가감 금액을 입력으로 받았다"),
-             "집합투자재산위험액": "2018.1 해설서 수록 제3-23조 본문에는 없는 항목이다. "
-                              "현행 조문 대조 전이다"}
+             "집합투자재산위험액": "해설서(2018.1) 수록본과 현행(2026.9.9 시행) 제3-23조 "
+                              "본문에 모두 없는 항목이다. 서식의 가산 항목으로 받는다"}
     df = _typed(pd.DataFrame([{
         "asof": asof, "item": k, "amount": float(v), "citation": OP_CITATION[k],
         "note": notes.get(k)} for k, v in vals.items()]), NCR_OP_RISK)
